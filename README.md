@@ -85,3 +85,6 @@ En **Tus integraciones → Credenciales de prueba** tenés un Access Token de pr
 (`TEST-…`): cargalo temporalmente como `MP_ACCESS_TOKEN` y pagá con las
 [tarjetas de prueba](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/additional-content/your-integrations/test/cards)
 de la documentación. Después lo cambiás por el de producción.
+
+## Colegio: viaje vs. entrega (28-nov-2026)
+Las fechas de `FECHAS_VIAJE_COLEGIO` son el día que el Colegio **sale de viaje**; llega a las farmacias en los 3 días hábiles siguientes y se le promete al paciente el último (`entregaPacienteColegio`). El checkout no manda ninguna fecha de entrega a Malvinas: solo texto (`direccionEnvio` "Llega por Colegio: …" y `retiro_fecha_colegio` con la fecha de entrega). Hay un test que falla si el calendario difiere del de Malvinas (`src/lib/colegioEntregas.ts`). Rollback: `git revert -m 1 ded1991`. `test:guards` de Malvinas no corrió; lo reemplazó la verificación de Cowork.
