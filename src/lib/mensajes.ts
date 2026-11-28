@@ -31,7 +31,7 @@ export type ReciboElegido =
 export function descripcionRecibo(r: ReciboElegido): string {
   if (r.modo === 'red') return `retiro en Farmacia RED ${r.sucursal}`;
   if (r.modo === 'colegio') {
-    return `retiro en una farmacia de ${r.localidad} (Colegio${r.fecha ? `, llega el ${r.fecha}` : ''})`;
+    return `retiro en una farmacia de ${r.localidad} (Colegio${r.fecha ? `, llega a más tardar el ${r.fecha}` : ''})`;
   }
   if (r.modo === 'badra') {
     return `retiro en ${RETIRO_LUGAR_BADRA} (${FARMACIA_BADRA.horario.toLowerCase()})`;
@@ -45,7 +45,7 @@ export function descripcionRecibo(r: ReciboElegido): string {
 // esa caja vs. el mensaje de WhatsApp).
 export function reciboMostrado(r: ReciboElegido): string {
   if (r.modo === 'colegio' && r.fecha) {
-    return `retiro en una farmacia de ${r.localidad} · llega el ${r.fecha}`;
+    return `retiro en una farmacia de ${r.localidad} · llega a más tardar el ${r.fecha}`;
   }
   return descripcionRecibo(r);
 }
