@@ -13,7 +13,7 @@ import { tarifaEnvio, tituloLocalidad } from '@/lib/envios';
 import { claveDraft } from '@/lib/borrador';
 import { descripcionRecibo, type ReciboElegido } from '@/lib/mensajes';
 import { RETIRO_LUGAR_BADRA } from '@/lib/farmaciaBadra';
-import { proximoRepartoColegio, fechaRepartoTexto } from '@/lib/colegioFechas';
+import { proximoRepartoColegio, fechaRepartoTexto, textoLlegadaColegio } from '@/lib/colegioFechas';
 import Home from './checkout/Home';
 import Paso1Recibir from './checkout/Paso1Recibir';
 import Paso3Pago, { type Pago } from './checkout/Paso3Pago';
@@ -391,7 +391,10 @@ export default function Checkout({
   // de producción, si no el reloj real) para que nunca dependa del reloj
   // del navegador del paciente.
   const repartoColegio = useMemo(() => proximoRepartoColegio(new Date(hoy)), [hoy]);
-  const fechaColegioTexto = repartoColegio ? fechaRepartoTexto(repartoColegio) : null;
+  // Regla del Colegio (28-nov): la fecha del calendario es el VIAJE; llega a la
+  // farmacia en los 3 días hábiles siguientes y la entrega prometida es el último.
+  const llegadaColegio = repartoColegio ? textoLlegadaColegio(repartoColegio) : null;
+  const fechaColegioTexto = llegadaColegio?.frase ?? null;
 
   // C2 (14-nov): "Comentarios" es un solo campo genérico para las 4
   // modalidades (antes solo Envío y Badra lo guardaban en algún lado —
@@ -406,7 +409,7 @@ export default function Checkout({
     recibe === 'envio'
       ? direccionEnvioCompleta // ya incluye el comentario (ver más abajo)
       : recibe === 'retiro' && retiroModo === 'colegio'
-        ? [fechaColegioTexto ? `Llega por Colegio: ${fechaColegioTexto}` : '', comentario].filter(Boolean).join(' — ')
+        ? [llegadaColegio ? `Llega por Colegio: sale con el reparto del ${llegadaColegio.viaje} · llega a la farmacia a más tardar el ${llegadaColegio.entrega}` : '', comentario].filter(Boolean).join(' — ')
         : recibe === 'retiro' && (retiroModo === 'badra' || retiroModo === 'red')
           ? comentario
           : '';
@@ -565,7 +568,7 @@ export default function Checkout({
           tipo: pago === 'cuotas' ? 'cuotas' : 'contado',
           celular: celular.trim(),
           direccionTexto: recibe === 'envio' ? direccionCorta : '',
-          retiroFechaColegio: recibe === 'retiro' && retiroModo === 'colegio' ? (fechaColegioTexto ?? '') : '',
+          retiroFechaColegio: recibe === 'retiro' && retiroModo === 'colegio' ? (llegadaColegio?.entrega ?? '') : '',
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -655,7 +658,7 @@ export default function Checkout({
     recibe === 'retiro' && retiroModo === 'red'
       ? { modo: 'red', sucursal: farmaciaRed }
       : recibe === 'retiro' && retiroModo === 'colegio'
-        ? { modo: 'colegio', localidad: colegioLocalidad.trim(), fecha: fechaColegioTexto ?? undefined }
+        ? { modo: 'colegio', localidad: colegioLocalidad.trim(), fecha: llegadaColegio?.entrega ?? undefined }
         : recibe === 'retiro' && retiroModo === 'badra'
           ? { modo: 'badra' }
           : recibe === 'envio'

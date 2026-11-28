@@ -443,7 +443,7 @@ export default function Paso1Recibir({
                         <div>
                           <p className="text-[18px] font-bold text-tinta">
                             {fechaColegioTexto
-                              ? `Llega a la farmacia de tu localidad el ${fechaColegioTexto}; podrás retirar tu pedido una vez elaborado.`
+                              ? fechaColegioTexto
                               : 'Te confirmamos la fecha de llegada por WhatsApp.'}
                           </p>
                           <p className="mt-1 text-[15px] text-[#475569]">

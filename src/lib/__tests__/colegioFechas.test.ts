@@ -114,3 +114,42 @@ test('advertirSiCalendarioPorVencer: después de vencido el calendario — sigue
   advertirSiCalendarioPorVencer(hoyCordoba('2027-01-15'));
   assert.equal(warn.mock.calls.length, 1);
 });
+
+import { entregaPacienteColegio, textoLlegadaColegio, FECHAS_VIAJE_COLEGIO, FERIADOS_COLEGIO } from '../colegioFechas.ts';
+import { existsSync, readFileSync } from 'node:fs';
+
+const dia = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+test('regla del Colegio: viaje jue 10/12 → entrega prometida mar 15/12', () => {
+  assert.equal(entregaPacienteColegio(dia('2026-12-10')).toISOString().slice(0, 10), '2026-12-15');
+  assert.equal(entregaPacienteColegio(dia('2026-12-28')).toISOString().slice(0, 10), '2026-12-31');
+  assert.equal(entregaPacienteColegio(dia('2026-11-25')).toISOString().slice(0, 10), '2026-11-30');
+});
+
+test('texto del paso Colegio: sale con el reparto … y llega a más tardar …', () => {
+  assert.equal(
+    textoLlegadaColegio(dia('2026-12-10')).frase,
+    'Sale con el reparto del Colegio el jueves 10 de diciembre y llega a la farmacia de tu localidad a más tardar el martes 15 de diciembre.',
+  );
+});
+
+// Las dos copias del calendario (Malvinas y checkout) tienen que ser iguales.
+// Si el repo de Malvinas no está al lado (ej. build en Vercel) el test se saltea.
+test('calendario y feriados iguales a los de Malvinas (src/lib/colegioEntregas.ts)', (t) => {
+  const candidatos = [
+    process.env.MALVINAS_COLEGIO_ENTREGAS,
+    '../src/lib/colegioEntregas.ts',
+    '../Malvinasv4/src/lib/colegioEntregas.ts',
+    '../../Malvinasv4/src/lib/colegioEntregas.ts',
+  ].filter((p): p is string => !!p);
+  const ruta = candidatos.find((p) => existsSync(p));
+  if (!ruta) { t.skip('no se encontró colegioEntregas.ts de Malvinas'); return; }
+  const src = readFileSync(ruta, 'utf8');
+  const lista = (...nombres: string[]) => {
+    const m = nombres.map((n) => src.match(new RegExp(`${n}[^=]*=\\s*\\[([^\\]]*)\\]`))).find(Boolean);
+    assert.ok(m, `no se encontró ${nombres.join('/')} en Malvinas`);
+    return Array.from(m[1].matchAll(/'(\d{4}-\d{2}-\d{2})'/g)).map((x) => x[1]);
+  };
+  assert.deepEqual(lista('FECHAS_VIAJE_COLEGIO', 'FECHAS_ENTREGA_COLEGIO'), [...FECHAS_VIAJE_COLEGIO]);
+  assert.deepEqual(lista('FERIADOS'), [...FERIADOS_COLEGIO]);
+});

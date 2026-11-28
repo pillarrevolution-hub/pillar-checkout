@@ -1,6 +1,13 @@
-// Calendario de presentación del Colegio de Farmacéuticos de Córdoba.
+// Calendario del Colegio de Farmacéuticos de Córdoba.
 // Actualizar cada trimestre. TODO: pasar a ⚙️ Cotizador de Malvinas (checkout-data).
-export const FECHAS_REPARTO_COLEGIO: readonly string[] = [
+//
+// REGLA (Tomi, 28-nov): estas fechas son el DÍA QUE EL COLEGIO SALE DE VIAJE,
+// no el día que el pedido llega al paciente. El Colegio entrega en las
+// farmacias del interior en los 3 días hábiles siguientes; la entrega
+// prometida al paciente es el último de esos 3 días hábiles.
+// Copia idéntica en Malvinas (src/lib/colegioEntregas.ts): hay un test en cada
+// repo que falla si las fechas o los feriados difieren.
+export const FECHAS_VIAJE_COLEGIO: readonly string[] = [
   '2026-09-28',
   '2026-10-13',
   '2026-10-27',
@@ -9,6 +16,14 @@ export const FECHAS_REPARTO_COLEGIO: readonly string[] = [
   '2026-12-10',
   '2026-12-28',
 ];
+
+// Alias de compatibilidad (nombre viejo).
+export const FECHAS_REPARTO_COLEGIO = FECHAS_VIAJE_COLEGIO;
+
+// Feriados de 2026 que quedan (mismos que Malvinas).
+export const FERIADOS_COLEGIO: readonly string[] = ['2026-11-23', '2026-12-08', '2026-12-25'];
+
+export const DIAS_HABILES_ENTREGA_COLEGIO = 3;
 
 export const DIAS_MINIMOS_PRODUCCION = 5;
 
@@ -42,7 +57,7 @@ function fechaCivilUTC(instante: Date): Date {
 // fecha del calendario deja suficiente margen de producción.
 export function proximoRepartoColegio(
   hoy: Date,
-  fechas: readonly string[] = FECHAS_REPARTO_COLEGIO,
+  fechas: readonly string[] = FECHAS_VIAJE_COLEGIO,
   minDias: number = DIAS_MINIMOS_PRODUCCION
 ): Date | null {
   const hoyCivil = fechaCivilUTC(hoy);
@@ -62,7 +77,7 @@ export function proximoRepartoColegio(
 // nunca desde el cliente.
 export function advertirSiCalendarioPorVencer(
   hoy: Date,
-  fechas: readonly string[] = FECHAS_REPARTO_COLEGIO
+  fechas: readonly string[] = FECHAS_VIAJE_COLEGIO
 ): void {
   const ultima = fechas[fechas.length - 1];
   if (!ultima) return;
@@ -94,4 +109,39 @@ export function resolverHoy(hoyQueryParam: string | undefined): Date {
     if (!Number.isNaN(d.getTime())) return d;
   }
   return new Date();
+}
+
+// Suma `n` días hábiles (sin sábados, domingos ni feriados) a una fecha ISO.
+export function sumarDiasHabilesColegio(
+  fechaIso: string,
+  n: number,
+  feriados: readonly string[] = FERIADOS_COLEGIO,
+): string {
+  let d = new Date(`${fechaIso}T00:00:00Z`);
+  let restantes = n;
+  while (restantes > 0) {
+    d = new Date(d.getTime() + MS_POR_DIA);
+    const dow = d.getUTCDay();
+    if (dow !== 0 && dow !== 6 && !feriados.includes(d.toISOString().slice(0, 10))) restantes--;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+// Entrega prometida al paciente de un pedido por Colegio que va en el viaje
+// `viaje` (medianoche UTC): el 3.er día hábil después del viaje.
+export function entregaPacienteColegio(viaje: Date, feriados: readonly string[] = FERIADOS_COLEGIO): Date {
+  const iso = sumarDiasHabilesColegio(viaje.toISOString().slice(0, 10), DIAS_HABILES_ENTREGA_COLEGIO, feriados);
+  return new Date(`${iso}T00:00:00Z`);
+}
+
+// "Sale con el reparto del Colegio el jueves 10 de diciembre y llega a la
+// farmacia de tu localidad a más tardar el martes 15 de diciembre."
+export function textoLlegadaColegio(viaje: Date): { viaje: string; entrega: string; frase: string } {
+  const v = fechaRepartoTexto(viaje);
+  const e = fechaRepartoTexto(entregaPacienteColegio(viaje));
+  return {
+    viaje: v,
+    entrega: e,
+    frase: `Sale con el reparto del Colegio el ${v} y llega a la farmacia de tu localidad a más tardar el ${e}.`,
+  };
 }
