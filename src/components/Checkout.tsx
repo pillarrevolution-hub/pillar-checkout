@@ -13,7 +13,8 @@ import { tarifaEnvio, tituloLocalidad } from '@/lib/envios';
 import { claveDraft } from '@/lib/borrador';
 import { descripcionRecibo, type ReciboElegido } from '@/lib/mensajes';
 import { RETIRO_LUGAR_BADRA } from '@/lib/farmaciaBadra';
-import { proximoRepartoColegio, fechaRepartoTexto, textoLlegadaColegio } from '@/lib/colegioFechas';
+import { proximoRepartoColegio, fechaRepartoTexto } from '@/lib/colegioFechas';
+import { llegadaColegio as calcularLlegadaColegio } from '@/lib/colegioRecorrido';
 import Home from './checkout/Home';
 import Paso1Recibir from './checkout/Paso1Recibir';
 import Paso3Pago, { type Pago } from './checkout/Paso3Pago';
@@ -391,10 +392,14 @@ export default function Checkout({
   // de producción, si no el reloj real) para que nunca dependa del reloj
   // del navegador del paciente.
   const repartoColegio = useMemo(() => proximoRepartoColegio(new Date(hoy)), [hoy]);
-  // Regla del Colegio (28-nov): la fecha del calendario es el VIAJE; llega a la
-  // farmacia en los 3 días hábiles siguientes y la entrega prometida es el último.
-  const llegadaColegio = repartoColegio ? textoLlegadaColegio(repartoColegio) : null;
-  const fechaColegioTexto = llegadaColegio?.frase ?? null;
+  // Regla del Colegio (28-nov): la fecha del calendario es el VIAJE; las
+  // camionetas reparten en los 3 días hábiles siguientes. Desde el 02-dic el
+  // día exacto sale del recorrido de la camioneta que pasa por la localidad
+  // (colegioRecorrido.ts); fuera del recorrido, el 3.er día ("a más tardar").
+  const llegadaColegio = useMemo(
+    () => (repartoColegio ? calcularLlegadaColegio(repartoColegio, colegioLocalidad.trim()) : null),
+    [repartoColegio, colegioLocalidad]
+  );
 
   // C2 (14-nov): "Comentarios" es un solo campo genérico para las 4
   // modalidades (antes solo Envío y Badra lo guardaban en algún lado —
@@ -409,7 +414,7 @@ export default function Checkout({
     recibe === 'envio'
       ? direccionEnvioCompleta // ya incluye el comentario (ver más abajo)
       : recibe === 'retiro' && retiroModo === 'colegio'
-        ? [llegadaColegio ? `Llega por Colegio: sale con el reparto del ${llegadaColegio.viaje} · llega a la farmacia a más tardar el ${llegadaColegio.entrega}` : '', comentario].filter(Boolean).join(' — ')
+        ? [llegadaColegio?.nota ?? '', comentario].filter(Boolean).join(' — ')
         : recibe === 'retiro' && (retiroModo === 'badra' || retiroModo === 'red')
           ? comentario
           : '';
@@ -621,7 +626,7 @@ export default function Checkout({
         setFarmaciaRed={(v) => campo('farmaciaRed', v)}
         colegioLocalidad={colegioLocalidad}
         setColegioLocalidad={(v) => campo('colegioLocalidad', v)}
-        fechaColegioTexto={fechaColegioTexto}
+        llegadaColegio={llegadaColegio}
         envioLocalidadTexto={envioLocalidadTexto}
         setEnvioLocalidadTexto={cambiarLocalidadEnvio}
         avisoLocalidadCambiada={avisoLocalidadCambiada}

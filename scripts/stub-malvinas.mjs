@@ -50,7 +50,17 @@ const COTIZACION_166 = {
   localidades: ['Alta Gracia', 'Córdoba'],
 };
 
-const COTIZACIONES = { 164: COTIZACION_164, 165: COTIZACION_165, 166: COTIZACION_166 };
+// Recorrido de camionetas (02-dic): con lista de localidades (autocompletar
+// del Colegio con match oficial) y sin envíos — incluye los dos "San Marcos"
+// para probar que San Marcos Sud no cae en San Marcos Sierra, y las dos que se
+// sumaron a mano a la lista de Malvinas (Jovita, Villa Caeiro).
+const COTIZACION_167 = {
+  ...COTIZACION_164,
+  o: 167,
+  localidades: ['Alta Gracia', 'Córdoba', 'Jovita', 'San Marcos', 'San Marcos Sierra', 'Villa Caeiro', 'Villa Dolores'],
+};
+
+const COTIZACIONES = { 164: COTIZACION_164, 165: COTIZACION_165, 166: COTIZACION_166, 167: COTIZACION_167 };
 
 function leerBody(req) {
   return new Promise((resolve) => {

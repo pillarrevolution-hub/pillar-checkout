@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { linkWhatsApp } from '@/lib/datos';
 import { formatoPeso } from '@/lib/firma';
+import { esComienzoDeNombreRecorrido, oficialDesdeRecorrido, type LlegadaColegio } from '@/lib/colegioRecorrido';
 import { matchExactoLocalidad, matchUnicoDifuso, sugerirLocalidades, tarifaEnvio } from '@/lib/envios';
 import { PROVINCIAS_ARGENTINA } from '@/lib/provincias';
 import { FARMACIAS_RED } from '@/lib/farmaciasRed';
@@ -35,7 +36,7 @@ export default function Paso1Recibir({
   setFarmaciaRed,
   colegioLocalidad,
   setColegioLocalidad,
-  fechaColegioTexto,
+  llegadaColegio,
   envioLocalidadTexto,
   setEnvioLocalidadTexto,
   avisoLocalidadCambiada,
@@ -73,7 +74,7 @@ export default function Paso1Recibir({
   setFarmaciaRed: (v: string) => void;
   colegioLocalidad: string;
   setColegioLocalidad: (v: string) => void;
-  fechaColegioTexto: string | null;
+  llegadaColegio: LlegadaColegio | null;
   envioLocalidadTexto: string;
   setEnvioLocalidadTexto: (v: string) => void;
   avisoLocalidadCambiada: boolean;
@@ -388,7 +389,17 @@ export default function Paso1Recibir({
                           setColegioLocalidad(raw);
                           return;
                         }
-                        const oficial = matchExactoLocalidad(raw, localidades) ?? matchUnicoDifuso(raw, localidades);
+                        // Con un espacio al final el paciente sigue escribiendo
+                        // ("San Marcos " → "San Marcos Sud"): no se lo pisa con el
+                        // nombre oficial, que se comería el espacio.
+                        if (/\s$/.test(raw)) {
+                          setColegioLocalidad(raw);
+                          return;
+                        }
+                        const oficial =
+                          matchExactoLocalidad(raw, localidades) ??
+                          oficialDesdeRecorrido(raw, localidades) ??
+                          (esComienzoDeNombreRecorrido(raw) ? null : matchUnicoDifuso(raw, localidades));
                         setColegioLocalidad(oficial ?? raw);
                       }}
                       onBlur={onBlurGuardar}
@@ -440,16 +451,28 @@ export default function Paso1Recibir({
                     <div className="rounded-[14px] bg-slate-50 p-4" aria-live="polite">
                       <div className="flex items-start gap-2.5">
                         <IconCalendar className="mt-0.5 h-5 w-5 shrink-0 text-[#2f6fbd]" />
-                        <div>
-                          <p className="text-[18px] font-bold text-tinta">
-                            {fechaColegioTexto
-                              ? fechaColegioTexto
-                              : 'Te confirmamos la fecha de llegada por WhatsApp.'}
+                        <div className="min-w-0">
+                          <p className="text-balance text-[18px] font-bold text-tinta">
+                            {llegadaColegio ? llegadaColegio.titulo : 'Te confirmamos la fecha de llegada por WhatsApp.'}
                           </p>
-                          <p className="mt-1 text-[15px] text-[#475569]">
-                            Lo lleva el Colegio de Farmacéuticos con su reparto quincenal. Unos días
-                            antes te avisamos por WhatsApp en qué farmacia retirarlo.
-                          </p>
+                          {llegadaColegio?.estimada ? (
+                            <>
+                              <p className="mt-1 text-[15px] font-semibold text-[#2d5175]">
+                                Te confirmamos la fecha exacta por WhatsApp.
+                              </p>
+                              <p className="mt-1 text-[15px] text-slate-600">
+                                Lo lleva el Colegio de Farmacéuticos con su reparto quincenal. Unos días
+                                antes te avisamos en qué farmacia retirarlo.
+                              </p>
+                            </>
+                          ) : (
+                            <p className="mt-1 text-[15px] text-slate-600">
+                              {llegadaColegio
+                                ? `Sale con el reparto del Colegio el ${llegadaColegio.viaje}. `
+                                : 'Lo lleva el Colegio de Farmacéuticos con su reparto quincenal. '}
+                              Unos días antes te avisamos por WhatsApp en qué farmacia retirarlo.
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>
