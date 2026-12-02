@@ -5,6 +5,7 @@ import {
   fechaRepartoTexto,
   advertirSiCalendarioPorVencer,
   FECHAS_REPARTO_COLEGIO,
+  VIAJES_CONFIRMADOS,
   DIAS_MINIMOS_PRODUCCION,
   DIAS_AVISO_VENCIMIENTO_CALENDARIO,
 } from '../colegioFechas.ts';
@@ -45,22 +46,27 @@ test('justo 5 días contra la última fecha del calendario', () => {
   assert.equal(r?.toISOString().slice(0, 10), '2026-12-28');
 });
 
-test('4 días contra la última fecha — sin fecha siguiente, null', () => {
-  const r = proximoRepartoColegio(hoyCordoba('2026-12-24'));
+test('4 días contra la última confirmada — solo con las confirmadas, null', () => {
+  const r = proximoRepartoColegio(hoyCordoba('2026-12-24'), VIAJES_CONFIRMADOS);
   assert.equal(r, null);
 });
 
-test('después de la última fecha del calendario — null', () => {
-  const r = proximoRepartoColegio(hoyCordoba('2026-12-29'));
+test('después de la última confirmada — solo con las confirmadas, null', () => {
+  const r = proximoRepartoColegio(hoyCordoba('2026-12-29'), VIAJES_CONFIRMADOS);
   assert.equal(r, null);
+});
+
+test('después de la última confirmada — con el calendario completo cae en la estimada del 12/1/2027', () => {
+  assert.equal(proximoRepartoColegio(hoyCordoba('2026-12-24'))?.toISOString().slice(0, 10), '2027-01-12');
+  assert.equal(proximoRepartoColegio(hoyCordoba('2027-01-08'))?.toISOString().slice(0, 10), '2027-01-27');
 });
 
 // C3 (14-nov): sin fecha disponible, la caja del Paso 1 muestra "Te
 // confirmamos la fecha de llegada por WhatsApp" en vez de quedar vacía o
 // bloquear — fecha usada para probarlo a mano con ?hoy=2026-12-27 (fuera
 // de producción) contra el checkout real.
-test('sin fecha disponible (2026-12-27, 1 día de margen contra la última) — null, mismo caso usado para QA manual con ?hoy=', () => {
-  const r = proximoRepartoColegio(hoyCordoba('2026-12-27'));
+test('sin fecha disponible (después de la última estimada de 2027) — null, mismo caso usado para QA manual con ?hoy=2028-01-10', () => {
+  const r = proximoRepartoColegio(hoyCordoba('2028-01-10'));
   assert.equal(r, null);
 });
 
@@ -75,8 +81,9 @@ test('fechaRepartoTexto: día de la semana + día + mes, en minúsculas, sin com
   assert.equal(fechaRepartoTexto(new Date('2026-09-28T00:00:00Z')), 'lunes 28 de septiembre');
 });
 
-test('FECHAS_REPARTO_COLEGIO y DIAS_MINIMOS_PRODUCCION quedan como se definieron', () => {
-  assert.deepEqual(FECHAS_REPARTO_COLEGIO, [
+test('VIAJES_CONFIRMADOS y DIAS_MINIMOS_PRODUCCION quedan como se definieron', () => {
+  assert.deepEqual(FECHAS_REPARTO_COLEGIO.slice(0, VIAJES_CONFIRMADOS.length), [...VIAJES_CONFIRMADOS]);
+  assert.deepEqual(VIAJES_CONFIRMADOS, [
     '2026-09-28',
     '2026-10-13',
     '2026-10-27',
@@ -115,8 +122,9 @@ test('advertirSiCalendarioPorVencer: después de vencido el calendario — sigue
   assert.equal(warn.mock.calls.length, 1);
 });
 
-import { entregaPacienteColegio, textoLlegadaColegio, FECHAS_VIAJE_COLEGIO, FERIADOS_COLEGIO } from '../colegioFechas.ts';
+import { entregaPacienteColegio, FECHAS_VIAJE_COLEGIO, FERIADOS_COLEGIO } from '../colegioFechas.ts';
 import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const dia = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -126,16 +134,9 @@ test('regla del Colegio: viaje jue 10/12 → entrega prometida mar 15/12', () =>
   assert.equal(entregaPacienteColegio(dia('2026-11-25')).toISOString().slice(0, 10), '2026-11-30');
 });
 
-test('texto del paso Colegio: sale con el reparto … y llega a más tardar …', () => {
-  assert.equal(
-    textoLlegadaColegio(dia('2026-12-10')).frase,
-    'Sale con el reparto del Colegio el jueves 10 de diciembre y llega a la farmacia de tu localidad a más tardar el martes 15 de diciembre.',
-  );
-});
-
 // Las dos copias del calendario (Malvinas y checkout) tienen que ser iguales.
 // Si el repo de Malvinas no está al lado (ej. build en Vercel) el test se saltea.
-test('calendario y feriados iguales a los de Malvinas (src/lib/colegioEntregas.ts)', (t) => {
+test('calendario y feriados iguales a los de Malvinas (src/lib/colegioEntregas.ts)', async (t) => {
   const candidatos = [
     process.env.MALVINAS_COLEGIO_ENTREGAS,
     '../src/lib/colegioEntregas.ts',
@@ -150,6 +151,9 @@ test('calendario y feriados iguales a los de Malvinas (src/lib/colegioEntregas.t
     assert.ok(m, `no se encontró ${nombres.join('/')} en Malvinas`);
     return Array.from(m[1].matchAll(/'(\d{4}-\d{2}-\d{2})'/g)).map((x) => x[1]);
   };
-  assert.deepEqual(lista('FECHAS_VIAJE_COLEGIO', 'FECHAS_ENTREGA_COLEGIO'), [...FECHAS_VIAJE_COLEGIO]);
+  assert.deepEqual(lista('VIAJES_CONFIRMADOS'), [...VIAJES_CONFIRMADOS]);
   assert.deepEqual(lista('FERIADOS'), [...FERIADOS_COLEGIO]);
+  // Las estimadas también tienen que coincidir (misma regla en los dos repos).
+  const malvinas = await import(resolve(ruta));
+  assert.deepEqual([...malvinas.FECHAS_VIAJE_COLEGIO], [...FECHAS_VIAJE_COLEGIO]);
 });

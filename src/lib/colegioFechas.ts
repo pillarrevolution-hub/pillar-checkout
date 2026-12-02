@@ -1,13 +1,24 @@
+const MS_POR_DIA = 24 * 60 * 60 * 1000;
+
 // Calendario del Colegio de Farmacéuticos de Córdoba.
-// Actualizar cada trimestre. TODO: pasar a ⚙️ Cotizador de Malvinas (checkout-data).
+// TODO: pasar a ⚙️ Cotizador de Malvinas (checkout-data).
 //
 // REGLA (Tomi, 28-nov): estas fechas son el DÍA QUE EL COLEGIO SALE DE VIAJE,
-// no el día que el pedido llega al paciente. El Colegio entrega en las
-// farmacias del interior en los 3 días hábiles siguientes; la entrega
-// prometida al paciente es el último de esos 3 días hábiles.
+// no el día que el pedido llega al paciente. Las camionetas del Colegio
+// reparten en las farmacias del interior en los 3 días hábiles siguientes
+// ("día 1/2/3" del recorrido, ver colegioRecorrido.ts).
+//
+// CÓMO SE ACTUALIZA (02-dic): VIAJES_CONFIRMADOS tiene SOLO las fechas reales
+// que pasó el Colegio. Después de la última confirmada, viajesEstimados()
+// inventa un viaje cada 15 días (corrido al siguiente día hábil si cae
+// sábado, domingo o feriado) hasta ESTIMAR_HASTA. Cuando lleguen las fechas
+// reales de 2027, se agregan acá abajo y las estimadas se corren solas: no
+// hay que tocar nada más. Si el viaje que le toca al paciente es estimado,
+// el checkout lo muestra como "(fecha estimada)".
+//
 // Copia idéntica en Malvinas (src/lib/colegioEntregas.ts): hay un test en cada
-// repo que falla si las fechas o los feriados difieren.
-export const FECHAS_VIAJE_COLEGIO: readonly string[] = [
+// repo que falla si los viajes (confirmados y estimados) o los feriados difieren.
+export const VIAJES_CONFIRMADOS: readonly string[] = [
   '2026-09-28',
   '2026-10-13',
   '2026-10-27',
@@ -17,11 +28,61 @@ export const FECHAS_VIAJE_COLEGIO: readonly string[] = [
   '2026-12-28',
 ];
 
+// Feriados nacionales (mismos que Malvinas). 2027: Ley 27.399; los
+// trasladables (Güemes 21/6, San Martín 16/8, Diversidad 11/10) están
+// calculados con la regla de la ley — revisar cuando salga el decreto
+// oficial del año. No incluye días no laborables (Jueves Santo, puentes).
+export const FERIADOS_COLEGIO: readonly string[] = [
+  '2026-11-23', '2026-12-08', '2026-12-25',
+  '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-26',
+  '2027-04-02', '2027-05-01', '2027-05-25', '2027-06-20', '2027-06-21',
+  '2027-07-09', '2027-08-16', '2027-10-11', '2027-11-20', '2027-12-08',
+  '2027-12-25',
+];
+
+export const DIAS_ENTRE_VIAJES_ESTIMADOS = 15;
+export const ESTIMAR_HASTA = '2027-12-31';
+
+// Primer día hábil a partir de `fechaIso` (inclusive).
+export function proximoDiaHabilColegio(fechaIso: string, feriados: readonly string[] = FERIADOS_COLEGIO): string {
+  let d = new Date(`${fechaIso}T00:00:00Z`);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || feriados.includes(d.toISOString().slice(0, 10))) {
+    d = new Date(d.getTime() + MS_POR_DIA);
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+// Viajes estimados después del último confirmado: cada uno se cuenta 15 días
+// desde la estimación ANTERIOR sin correr (28/12 → 12/1 → 27/1 → …) y
+// después se corre al siguiente día hábil si hace falta.
+export function viajesEstimados(
+  confirmados: readonly string[] = VIAJES_CONFIRMADOS,
+  hasta: string = ESTIMAR_HASTA,
+  feriados: readonly string[] = FERIADOS_COLEGIO,
+): string[] {
+  const ultima = confirmados[confirmados.length - 1];
+  if (!ultima) return [];
+  const out: string[] = [];
+  let base = new Date(`${ultima}T00:00:00Z`);
+  for (;;) {
+    base = new Date(base.getTime() + DIAS_ENTRE_VIAJES_ESTIMADOS * MS_POR_DIA);
+    const iso = base.toISOString().slice(0, 10);
+    if (iso > hasta) break;
+    out.push(proximoDiaHabilColegio(iso, feriados));
+  }
+  return out;
+}
+
+// Todos los viajes: confirmados + estimados.
+export const FECHAS_VIAJE_COLEGIO: readonly string[] = [...VIAJES_CONFIRMADOS, ...viajesEstimados()];
+
 // Alias de compatibilidad (nombre viejo).
 export const FECHAS_REPARTO_COLEGIO = FECHAS_VIAJE_COLEGIO;
 
-// Feriados de 2026 que quedan (mismos que Malvinas).
-export const FERIADOS_COLEGIO: readonly string[] = ['2026-11-23', '2026-12-08', '2026-12-25'];
+export function esViajeEstimado(viaje: Date | string, confirmados: readonly string[] = VIAJES_CONFIRMADOS): boolean {
+  const iso = typeof viaje === 'string' ? viaje.slice(0, 10) : viaje.toISOString().slice(0, 10);
+  return !confirmados.includes(iso);
+}
 
 export const DIAS_HABILES_ENTREGA_COLEGIO = 3;
 
@@ -32,7 +93,6 @@ export const DIAS_MINIMOS_PRODUCCION = 5;
 export const DIAS_AVISO_VENCIMIENTO_CALENDARIO = 21;
 
 const ZONA_CORDOBA = 'America/Argentina/Cordoba';
-const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
 // Convierte un instante a su fecha CIVIL en Córdoba, representada como
 // medianoche UTC de ese mismo día — así se puede restar contra las fechas
@@ -77,7 +137,7 @@ export function proximoRepartoColegio(
 // nunca desde el cliente.
 export function advertirSiCalendarioPorVencer(
   hoy: Date,
-  fechas: readonly string[] = FECHAS_VIAJE_COLEGIO
+  fechas: readonly string[] = VIAJES_CONFIRMADOS
 ): void {
   const ultima = fechas[fechas.length - 1];
   if (!ultima) return;
@@ -132,16 +192,4 @@ export function sumarDiasHabilesColegio(
 export function entregaPacienteColegio(viaje: Date, feriados: readonly string[] = FERIADOS_COLEGIO): Date {
   const iso = sumarDiasHabilesColegio(viaje.toISOString().slice(0, 10), DIAS_HABILES_ENTREGA_COLEGIO, feriados);
   return new Date(`${iso}T00:00:00Z`);
-}
-
-// "Sale con el reparto del Colegio el jueves 10 de diciembre y llega a la
-// farmacia de tu localidad a más tardar el martes 15 de diciembre."
-export function textoLlegadaColegio(viaje: Date): { viaje: string; entrega: string; frase: string } {
-  const v = fechaRepartoTexto(viaje);
-  const e = fechaRepartoTexto(entregaPacienteColegio(viaje));
-  return {
-    viaje: v,
-    entrega: e,
-    frase: `Sale con el reparto del Colegio el ${v} y llega a la farmacia de tu localidad a más tardar el ${e}.`,
-  };
 }
