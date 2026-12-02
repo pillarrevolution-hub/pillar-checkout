@@ -188,3 +188,32 @@ export function llegadaColegio(
   ].join(' · ');
   return { viaje: v, entrega: `${e}${sufijo}`, entregaIso, estimada, parada, titulo, nota };
 }
+
+// Autocompletar del Colegio: si el paciente escribe el nombre como figura en
+// el recorrido ("San Marcos Sud", "Buchardo") y la lista oficial lo tiene con
+// otro nombre ("San Marcos", "Hipólito Bouchard"), devuelve el nombre oficial.
+// Solo usa ALIAS_RECORRIDO, así que "San Marcos Sud" nunca cae en "San Marcos
+// Sierra" ni al revés. null si no hay alias para ese texto.
+export function oficialDesdeRecorrido(texto: string, localidades: readonly string[]): string | null {
+  const k = normalizarLocalidad(texto);
+  if (!k) return null;
+  for (const [oficial, recorrido] of Object.entries(ALIAS_RECORRIDO)) {
+    if (normalizarLocalidad(recorrido) !== k) continue;
+    const enLista = localidades.find((l) => normalizarLocalidad(l) === normalizarLocalidad(oficial));
+    if (enLista) return enLista;
+  }
+  return null;
+}
+
+// true si lo que va escribiendo el paciente es el comienzo de un nombre del
+// recorrido que en la lista oficial se llama distinto ("San Marcos S…" puede
+// terminar en "San Marcos Sud" o en "San Marcos Sierras"): ahí el
+// autocompletar NO debe adivinar todavía.
+export function esComienzoDeNombreRecorrido(texto: string): boolean {
+  const k = normalizarLocalidad(texto);
+  if (!k) return false;
+  return Object.values(ALIAS_RECORRIDO).some((r) => {
+    const n = normalizarLocalidad(r);
+    return n !== k && n.startsWith(k);
+  });
+}

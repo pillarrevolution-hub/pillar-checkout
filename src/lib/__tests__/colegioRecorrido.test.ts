@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paradaRecorrido, llegadaColegio, RECORRIDO_COLEGIO, ALIAS_RECORRIDO } from '../colegioRecorrido.ts';
+import { paradaRecorrido, llegadaColegio, oficialDesdeRecorrido, esComienzoDeNombreRecorrido, RECORRIDO_COLEGIO, ALIAS_RECORRIDO } from '../colegioRecorrido.ts';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   viajesEstimados,
   esViajeEstimado,
@@ -122,4 +123,50 @@ test('llegada con viaje estimado: "(fecha estimada)" en el título y en la nota'
 test('feriados 2027 en los días de reparto: viaje vie 5/2 → día 1 y 2 saltan carnaval (8 y 9/2)', () => {
   assert.equal(sumarDiasHabilesColegio('2027-02-05', 1), '2027-02-10');
   assert.equal(sumarDiasHabilesColegio('2027-02-05', 3), '2027-02-12');
+});
+
+// Tomi (02-dic): San Marcos Sud = "San Marcos" de la lista oficial, y NUNCA se
+// confunde con San Marcos Sierras ("San Marcos Sierra" en la lista).
+test('San Marcos Sud ≠ San Marcos Sierras en el recorrido', () => {
+  assert.deepEqual(paradaRecorrido('San Marcos Sud'), { camioneta: 'Cristian', dia: 2 });
+  assert.deepEqual(paradaRecorrido('San Marcos'), { camioneta: 'Cristian', dia: 2 });
+  assert.deepEqual(paradaRecorrido('San Marcos Sierras'), { camioneta: 'Dante', dia: 1 });
+  assert.deepEqual(paradaRecorrido('San Marcos Sierra'), { camioneta: 'Dante', dia: 1 });
+});
+
+test('San Marcos Sud ≠ San Marcos Sierras en el autocompletar del Colegio', () => {
+  const lista = ['San Marcos', 'San Marcos Sierra', 'Hipólito Bouchard', 'Villa Dolores'];
+  assert.equal(oficialDesdeRecorrido('San Marcos Sud', lista), 'San Marcos');
+  assert.equal(oficialDesdeRecorrido('san marcos sud', lista), 'San Marcos');
+  assert.equal(oficialDesdeRecorrido('San Marcos Sierras', lista), 'San Marcos Sierra');
+  assert.equal(oficialDesdeRecorrido('Buchardo', lista), 'Hipólito Bouchard');
+  assert.equal(oficialDesdeRecorrido('Villa Dolores', lista), null); // ya es oficial: lo resuelve el match exacto
+  assert.equal(oficialDesdeRecorrido('San Marcos Sud', ['San Marcos Sierra']), null); // sin "San Marcos" en la lista, no inventa
+});
+
+test('Villa Caeiro y Jovita (sumadas a la lista de Malvinas) y San Nicolás → Olivares de San Nicolás', () => {
+  assert.deepEqual(paradaRecorrido('Villa Caeiro'), { camioneta: 'Dante', dia: 1 });
+  assert.deepEqual(paradaRecorrido('Jovita'), { camioneta: 'Luciano', dia: 1 });
+  assert.deepEqual(paradaRecorrido('Olivares de San Nicolás'), { camioneta: 'Dante', dia: 3 });
+});
+
+// Si el repo de Malvinas está al lado, todas las localidades del recorrido
+// tienen que poder elegirse en el autocompletar (lista LOCALIDADES_CORDOBA),
+// directo o por alias.
+test('todas las localidades del recorrido están en la lista de Malvinas (directo o por alias)', (t) => {
+  const ruta = ['../src/lib/localidadesCordoba.ts', '../Malvinasv4/src/lib/localidadesCordoba.ts'].find((p) => existsSync(p));
+  if (!ruta) { t.skip('no se encontró localidadesCordoba.ts de Malvinas'); return; }
+  const lista = Array.from(readFileSync(ruta, 'utf8').matchAll(/^\s+"([^"]+)",$/gm)).map((m) => m[1]);
+  const norm = new Set(lista.map(normalizarLocalidad));
+  const faltan = Object.values(RECORRIDO_COLEGIO)
+    .flatMap((d) => [...d[1], ...d[2], ...d[3]])
+    .filter((l) => !norm.has(normalizarLocalidad(l)) && !oficialDesdeRecorrido(l, lista));
+  assert.deepEqual(Array.from(new Set(faltan)), []);
+});
+
+test('mientras escribe "San Marcos S…" no se adivina (puede ser Sud o Sierras)', () => {
+  assert.equal(esComienzoDeNombreRecorrido('San Marcos S'), true);
+  assert.equal(esComienzoDeNombreRecorrido('San Marcos Si'), true);
+  assert.equal(esComienzoDeNombreRecorrido('San Marcos Sud'), false);
+  assert.equal(esComienzoDeNombreRecorrido('Villa Dol'), false);
 });

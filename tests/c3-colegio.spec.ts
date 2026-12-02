@@ -12,9 +12,9 @@ import { join } from 'path';
 const DIR_CAPTURAS = join(__dirname, '..', 'Docs', 'capturas-02dic-recorrido');
 mkdirSync(DIR_CAPTURAS, { recursive: true });
 
-async function abrirColegio(page: Page, localidad: string, hoy?: string) {
+async function abrirColegio(page: Page, localidad: string, hoy?: string, cotizacion = 164) {
   const query = hoy ? `?hoy=${hoy}` : '';
-  await page.goto(`/c/164/aaaaaaaaaaaa${query}`);
+  await page.goto(`/c/${cotizacion}/aaaaaaaaaaaa${query}`);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: /continuar con mi tratamiento/i }).click();
   await page.getByRole('radio', { name: /lo retiro en una farmacia/i }).click();
@@ -82,5 +82,40 @@ test.describe('Colegio — fecha por recorrido de las camionetas', () => {
     expect(body.body.direccion).toBe(
       'Llega por Colegio: sale con el reparto del martes 12 de enero (fecha estimada) · camioneta Dante, día 1 · llega a la farmacia el miércoles 13 de enero',
     );
+  });
+
+  // Tomi (02-dic): San Marcos Sud = "San Marcos" de la lista y nunca San
+  // Marcos Sierra. La 167 del stub trae lista de localidades (match oficial).
+  test('autocompletar: "San Marcos Sud" → San Marcos (Cristian día 2), no San Marcos Sierra', async ({ page }) => {
+    await abrirColegio(page, 'San Marcos Sud', '2026-12-01', 167);
+    await expect(page.locator('#colegio-localidad')).toHaveValue('San Marcos');
+    await expect(page.getByText('Llega a la farmacia de tu localidad el lunes 14 de diciembre.')).toBeVisible();
+  });
+
+  test('autocompletar: "San Marcos Sierras" → San Marcos Sierra (Dante día 1)', async ({ page }) => {
+    await abrirColegio(page, 'San Marcos Sierras', '2026-12-01', 167);
+    await expect(page.locator('#colegio-localidad')).toHaveValue('San Marcos Sierra');
+    await expect(page.getByText('Llega a la farmacia de tu localidad el viernes 11 de diciembre.')).toBeVisible();
+  });
+
+  test('autocompletar: Villa Caeiro y Jovita se pueden elegir y tienen su día', async ({ page }) => {
+    await abrirColegio(page, 'Villa Caeiro', '2026-12-01', 167);
+    await expect(page.getByText('Llega a la farmacia de tu localidad el viernes 11 de diciembre.')).toBeVisible();
+    await page.fill('#colegio-localidad', 'Jovita');
+    await expect(page.getByText('Llega a la farmacia de tu localidad el viernes 11 de diciembre.')).toBeVisible();
+    await expect(page.getByText(/solo llegamos a localidades de córdoba/i)).toHaveCount(0);
+  });
+
+  test('autocompletar tecla por tecla: "San Marcos Sud" no salta a San Marcos Sierra ni se come el espacio', async ({ page }) => {
+    await abrirColegio(page, '', '2026-12-01', 167);
+    const input = page.locator('#colegio-localidad');
+    await input.fill('');
+    await input.pressSequentially('San Marcos Sud');
+    await expect(input).toHaveValue('San Marcos');
+    await expect(page.getByText('Llega a la farmacia de tu localidad el lunes 14 de diciembre.')).toBeVisible();
+    await input.fill('');
+    await input.pressSequentially('San Marcos Sierras');
+    await expect(input).toHaveValue('San Marcos Sierra');
+    await expect(page.getByText('Llega a la farmacia de tu localidad el viernes 11 de diciembre.')).toBeVisible();
   });
 });

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { linkWhatsApp } from '@/lib/datos';
 import { formatoPeso } from '@/lib/firma';
-import type { LlegadaColegio } from '@/lib/colegioRecorrido';
+import { esComienzoDeNombreRecorrido, oficialDesdeRecorrido, type LlegadaColegio } from '@/lib/colegioRecorrido';
 import { matchExactoLocalidad, matchUnicoDifuso, sugerirLocalidades, tarifaEnvio } from '@/lib/envios';
 import { PROVINCIAS_ARGENTINA } from '@/lib/provincias';
 import { FARMACIAS_RED } from '@/lib/farmaciasRed';
@@ -389,7 +389,17 @@ export default function Paso1Recibir({
                           setColegioLocalidad(raw);
                           return;
                         }
-                        const oficial = matchExactoLocalidad(raw, localidades) ?? matchUnicoDifuso(raw, localidades);
+                        // Con un espacio al final el paciente sigue escribiendo
+                        // ("San Marcos " → "San Marcos Sud"): no se lo pisa con el
+                        // nombre oficial, que se comería el espacio.
+                        if (/\s$/.test(raw)) {
+                          setColegioLocalidad(raw);
+                          return;
+                        }
+                        const oficial =
+                          matchExactoLocalidad(raw, localidades) ??
+                          oficialDesdeRecorrido(raw, localidades) ??
+                          (esComienzoDeNombreRecorrido(raw) ? null : matchUnicoDifuso(raw, localidades));
                         setColegioLocalidad(oficial ?? raw);
                       }}
                       onBlur={onBlurGuardar}
