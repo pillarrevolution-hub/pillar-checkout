@@ -101,6 +101,12 @@ export type PagoMP = {
   payment_method_id?: string;
   payment_type_id?: string;
   installments?: number;
+  // 10-dic-2026: transferencias al CVU/alias — MP las informa como un pago
+  // de la cuenta con operation_type 'money_transfer' y sin
+  // external_reference (no vienen de una preferencia nuestra).
+  operation_type?: string;
+  date_approved?: string | null;
+  payer?: { identification?: { type?: string | null; number?: string | null } | null } | null;
   // Lo que mandamos en `metadata` al crear la preferencia — MP lo
   // normaliza a snake_case y lo devuelve tal cual en el pago.
   metadata?: Record<string, unknown>;

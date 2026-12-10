@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { obtenerPago } from '@/lib/mp';
-import { avisarPagoAMalvinas } from '@/lib/aviso';
+import { avisarPagoAMalvinas, avisarTransferenciaAMalvinas } from '@/lib/aviso';
 
 // Webhook de Mercado Pago — el RESPALDO del circuito (la confirmación
 // principal la hace /gracias al volver del pago, porque en la primera
@@ -20,7 +20,13 @@ async function procesar(req: NextRequest): Promise<NextResponse> {
   const pago = await obtenerPago(String(pagoId));
   if (!pago) return NextResponse.json({ ok: true });
 
-  const resultado = await avisarPagoAMalvinas(pago);
+  // 10-dic-2026: una transferencia al CVU/alias no tiene cotización en el
+  // external_reference — va a /api/transferencias-mp de Malvinas, que la
+  // une con la cotización por monto. (Para que MP avise de estas, el
+  // webhook de la cuenta tiene que estar configurado en el panel de
+  // Mercado Pago apuntando acá, con el evento «Pagos».)
+  let resultado: string = await avisarPagoAMalvinas(pago);
+  if (resultado === 'ignorado') resultado = await avisarTransferenciaAMalvinas(pago);
   console.log(`webhook: pago ${pagoId} status=${pago.status} aviso=${resultado}`);
   if (resultado === 'error') {
     return NextResponse.json({ error: 'No se pudo avisar a Malvinas' }, { status: 500 });
