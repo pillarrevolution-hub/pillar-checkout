@@ -105,3 +105,36 @@ test('resumenDesdePago: installments manda sobre la metadata `tipo` para decidir
   assert.equal(r.descuento, 12498);
   assert.equal(r.cuota, 0);
 });
+
+// ---- Transferencias al CVU/alias (10-dic-2026, caso Marcelo Sánchez) ----
+import { cuerpoTransferencia, esTransferenciaEntrante } from '../aviso.ts';
+
+const transferencia: PagoMP = {
+  id: 194512257038,
+  status: 'approved',
+  transaction_amount: 50283,
+  operation_type: 'money_transfer',
+  payment_type_id: 'account_money',
+  date_approved: '2026-12-10T15:29:01.000-04:00',
+  payer: { identification: { type: 'DNI', number: '32659430' } },
+};
+
+test('esTransferenciaEntrante: transferencia aprobada sin cotización → sí', () => {
+  assert.equal(esTransferenciaEntrante(transferencia), true);
+});
+
+test('esTransferenciaEntrante: pago del checkout (con cotización) → no', () => {
+  assert.equal(esTransferenciaEntrante({ ...transferencia, external_reference: '373|cordoba|contado' }), false);
+  assert.equal(esTransferenciaEntrante({ ...transferencia, operation_type: 'regular_payment' }), false);
+  assert.equal(esTransferenciaEntrante({ ...transferencia, status: 'pending' }), false);
+});
+
+test('cuerpoTransferencia: lo que va a Malvinas', () => {
+  assert.deepEqual(cuerpoTransferencia(transferencia), {
+    pagoId: '194512257038',
+    monto: 50283,
+    fechaAprobada: '2026-12-10T15:29:01.000-04:00',
+    dniPagador: '32659430',
+  });
+  assert.equal(cuerpoTransferencia({ ...transferencia, payer: null }).dniPagador, null);
+});

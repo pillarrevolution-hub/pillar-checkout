@@ -50,6 +50,44 @@ export async function avisarPagoAMalvinas(
   return 'error';
 }
 
+// Transferencia al CVU/alias de la cuenta (10-dic-2026, caso Marcelo
+// Sánchez #373 en Malvinas): un pago aprobado de tipo 'money_transfer' que
+// NO viene de una preferencia del checkout (sin número de cotización en
+// external_reference). Puro — lo testea aviso.test.ts.
+export function esTransferenciaEntrante(pago: PagoMP): boolean {
+  if (pago.status !== 'approved' || pago.operation_type !== 'money_transfer') return false;
+  const cot = String(pago.external_reference ?? '').split('|')[0];
+  return !/^\d+$/.test(cot);
+}
+
+// Lo que va a POST /api/transferencias-mp de Malvinas: número de operación,
+// monto, fecha de aprobación y DNI/CUIT del que transfirió (si MP lo da).
+export function cuerpoTransferencia(pago: PagoMP) {
+  const numero = pago.payer?.identification?.number;
+  return {
+    pagoId: String(pago.id),
+    monto: pago.transaction_amount,
+    fechaAprobada: pago.date_approved ?? null,
+    dniPagador: numero ? String(numero) : null,
+  };
+}
+
+// Reenvía la transferencia a Malvinas, que busca la cotización pendiente con
+// ese monto y la marca pagada (o la deja como «posible pago»). Idempotente
+// del lado de Malvinas (por número de operación).
+export async function avisarTransferenciaAMalvinas(pago: PagoMP): Promise<'ok' | 'error' | 'ignorado'> {
+  if (!esTransferenciaEntrante(pago)) return 'ignorado';
+  const malvinas = (process.env.MALVINAS_URL ?? '').replace(/\/$/, '');
+  const secreto = process.env.CHECKOUT_SECRET ?? '';
+  if (!malvinas || !secreto) return 'error';
+  const res = await fetch(`${malvinas}/api/transferencias-mp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-checkout-secret': secreto },
+    body: JSON.stringify(cuerpoTransferencia(pago)),
+  }).catch(() => null);
+  return res?.ok ? 'ok' : 'error';
+}
+
 // Resumen del pago para armar el mensaje de WhatsApp de /gracias (mismo
 // formato que la confirmación en el checkout): sale de la metadata que
 // mandó /api/preferencia al crear la preferencia, sin volver a pedirle
