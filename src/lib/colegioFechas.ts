@@ -25,6 +25,7 @@ export const VIAJES_CONFIRMADOS: readonly string[] = [
   '2026-11-11',
   '2026-11-25',
   '2026-12-10',
+  '2026-12-17', // viaje extra, avisado por el Colegio el 15-dic (jue o vie, se cargó jueves)
   '2026-12-28',
 ];
 

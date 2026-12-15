@@ -90,6 +90,7 @@ test('VIAJES_CONFIRMADOS y DIAS_MINIMOS_PRODUCCION quedan como se definieron', (
     '2026-11-11',
     '2026-11-25',
     '2026-12-10',
+    '2026-12-17',
     '2026-12-28',
   ]);
   assert.equal(DIAS_MINIMOS_PRODUCCION, 5);
