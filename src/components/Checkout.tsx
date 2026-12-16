@@ -9,6 +9,7 @@ import {
 } from '@/lib/firma';
 import type { DatosCheckout } from '@/lib/datos';
 import { cuotaDeLista } from '@/lib/precios';
+import { textoResumen } from '@/lib/resumen';
 import { tarifaEnvio, tituloLocalidad } from '@/lib/envios';
 import { claveDraft } from '@/lib/borrador';
 import { descripcionRecibo, type ReciboElegido } from '@/lib/mensajes';
@@ -604,6 +605,7 @@ export default function Checkout({
         cuotaSinEnvio={cuotaDeLista(li)}
         whatsapp={whatsapp}
         comprobanteRecibido={comprobanteRecibido}
+        resumen={textoResumen(payload.resumen)}
         onEmpezar={() => irA(1)}
       />
     );

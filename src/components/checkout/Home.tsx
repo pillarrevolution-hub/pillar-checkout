@@ -8,6 +8,7 @@ export default function Home({
   cuotaSinEnvio,
   whatsapp,
   comprobanteRecibido,
+  resumen,
   onEmpezar,
 }: {
   nombre: string;
@@ -16,6 +17,7 @@ export default function Home({
   cuotaSinEnvio: number;
   whatsapp: string | null;
   comprobanteRecibido: boolean;
+  resumen: string | null;
   onEmpezar: () => void;
 }) {
   // El "15%" tiene que ser siempre cierto (Checkout.tsx deriva `li` de
@@ -45,6 +47,10 @@ export default function Home({
           <p className="min-w-0 text-[17px] text-[#dbe3ee]">Valor del tratamiento</p>
           <p className="whitespace-nowrap font-sans text-[22px] font-bold tabular-nums text-slate-200">{formatoPeso(li)}</p>
         </div>
+        {/* 16-dic-2026 (Tomi): cuánto trae el pedido, para que el precio se
+            entienda («Son 90 cápsulas, para 3 meses de tratamiento…»). Sin
+            dato de Malvinas no se muestra nada. */}
+        {resumen && <p className="mt-1.5 text-[15px] leading-snug text-[#c3cddb]">{resumen}</p>}
 
         {/* Dos bloques parejos (14-nov, pedido de Tomi): pago único con 15% de
             descuento y 3 cuotas sin interés dejan de leer como una sola
