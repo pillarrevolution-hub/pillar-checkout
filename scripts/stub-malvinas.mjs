@@ -60,7 +60,10 @@ const COTIZACION_167 = {
   localidades: ['Alta Gracia', 'Córdoba', 'Jovita', 'San Marcos', 'San Marcos Sierra', 'Villa Caeiro', 'Villa Dolores'],
 };
 
-const COTIZACIONES = { 164: COTIZACION_164, 165: COTIZACION_165, 166: COTIZACION_166, 167: COTIZACION_167 };
+// 16-dic-2026: con el resumen del tratamiento debajo del precio.
+const COTIZACION_168 = { ...COTIZACION_164, o: 168, resumen: { capsulas: 90, dias: 90, activos: 14, formulas: 1 } };
+
+const COTIZACIONES = { 164: COTIZACION_164, 165: COTIZACION_165, 166: COTIZACION_166, 167: COTIZACION_167, 168: COTIZACION_168 };
 
 function leerBody(req) {
   return new Promise((resolve) => {

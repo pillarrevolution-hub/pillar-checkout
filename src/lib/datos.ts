@@ -1,4 +1,5 @@
 import type { PayloadCheckout } from './firma';
+import type { ResumenTratamiento } from './resumen';
 
 // Datos VIVOS de la cotización para el link corto /c/{id}/{t}: se piden a
 // Malvinas (checkout-data) con la firma como credencial. Si el precio se
@@ -11,6 +12,8 @@ export type DatosCheckout = PayloadCheckout & {
   // (hoy no viene — A3, 14-nov), el Paso 2 no lo vuelve a pedir: muestra
   // una línea de solo lectura con opción de cambiarlo.
   paciente?: { celular?: string };
+  // 16-dic-2026: cápsulas, días y activos del pedido (ver resumen.ts).
+  resumen?: ResumenTratamiento;
 };
 
 export async function obtenerDatos(id: string | number, t: string): Promise<DatosCheckout | null> {
