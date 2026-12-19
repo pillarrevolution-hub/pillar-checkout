@@ -20,6 +20,7 @@ import Home from './checkout/Home';
 import Paso1Recibir from './checkout/Paso1Recibir';
 import Paso3Pago, { type Pago } from './checkout/Paso3Pago';
 import Paso4Pagar from './checkout/Paso4Pagar';
+import { hoyCordobaISO, isoANacimiento, parsearNacimiento } from '@/lib/nacimiento';
 
 // ---------------------------------------------------------------
 // Checkout PILL.AR v3 — UNA sola versión (decisión de Tomi): Home + paso
@@ -80,6 +81,9 @@ type Estado = {
   cp: string;
   referencias: string;
   celular: string;
+  // 19-dic-2026: fecha de nacimiento OPCIONAL, tal como se tipea
+  // («dd/mm/aaaa»). Malvinas la usa para saludar al paciente en su cumple.
+  nacimiento: string;
   pago: Pago;
 };
 
@@ -99,6 +103,7 @@ const ESTADO_INICIAL: Estado = {
   cp: '',
   referencias: '',
   celular: '',
+  nacimiento: '',
   pago: 'transferencia',
 };
 
@@ -213,6 +218,7 @@ export default function Checkout({
     cp,
     referencias,
     celular,
+    nacimiento,
     pago,
   } = estado;
 
@@ -314,7 +320,11 @@ export default function Checkout({
   useLayoutEffect(() => {
     const draft = cargarDraft(payload.o);
     if (draft) dispatch({ type: 'restaurar', estado: draft });
-    else if (payload.paciente?.celular) dispatch({ type: 'campo', campo: 'celular', valor: payload.paciente.celular });
+    else {
+      if (payload.paciente?.celular) dispatch({ type: 'campo', campo: 'celular', valor: payload.paciente.celular });
+      const nac = isoANacimiento(payload.paciente?.fechaNacimiento);
+      if (nac) dispatch({ type: 'campo', campo: 'nacimiento', valor: nac });
+    }
     // Se preserva el resto de history.state (Next.js guarda ahí sus
     // propios internals de router, __NA entre otros) y solo se pisa la
     // clave `paso`: reemplazar el objeto entero deja a Next sin sus datos
@@ -440,9 +450,12 @@ export default function Checkout({
             ? RETIRO_LUGAR_BADRA
             : '';
     const tipoEnviar = pago === 'cuotas' ? 'cuotas' : 'contado';
+    // Opcional: si está mal escrita no se manda (el campo ya muestra el error).
+    const nac = parsearNacimiento(nacimiento, hoyCordobaISO());
+    const fechaNacimientoEnviar = nac.ok ? nac.iso : '';
     const envioMontoEnviar = envioLocalidadEnviar ? (payload.envioAdentro ? 0 : (montoEnvioCalculado ?? 0)) : null;
 
-    if (!cel && !direccionParaGuardar && !envioLocalidadEnviar && !retiroModoEnviar) return;
+    if (!cel && !direccionParaGuardar && !envioLocalidadEnviar && !retiroModoEnviar && !fechaNacimientoEnviar) return;
     const clave = JSON.stringify([
       cel,
       direccionParaGuardar,
@@ -451,6 +464,7 @@ export default function Checkout({
       retiroModoEnviar,
       retiroLugarEnviar,
       tipoEnviar,
+      fechaNacimientoEnviar,
     ]);
     if (clave === ultimoContacto.current) return;
 
@@ -468,6 +482,7 @@ export default function Checkout({
           retiroModo: retiroModoEnviar,
           retiroLugar: retiroLugarEnviar,
           tipo: tipoEnviar,
+          fechaNacimiento: fechaNacimientoEnviar,
         }),
       });
       if (!res.ok) throw new Error();
@@ -710,6 +725,8 @@ export default function Checkout({
         celular={celular}
         setCelular={(v) => campo('celular', v)}
         celularDeMalvinas={payload.paciente?.celular}
+        nacimiento={nacimiento}
+        setNacimiento={(v) => campo('nacimiento', v)}
         referencias={referencias}
         setReferencias={(v) => campo('referencias', v)}
         onBlurGuardar={guardarContacto}

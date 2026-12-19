@@ -1,6 +1,6 @@
 import { formatoPeso } from '@/lib/firma';
 import { validarCelular, CELULAR_ERROR } from '@/lib/celular';
-import { CelularCampo, PasoFooter, PasoHeader, Radio, placeholderComentarios } from './ui';
+import { CelularCampo, NacimientoCampo, PasoFooter, PasoHeader, Radio, placeholderComentarios } from './ui';
 
 export type Pago = 'transferencia' | 'mp' | 'cuotas';
 
@@ -16,6 +16,8 @@ export default function Paso3Pago({
   celular,
   setCelular,
   celularDeMalvinas,
+  nacimiento,
+  setNacimiento,
   referencias,
   setReferencias,
   onBlurGuardar,
@@ -39,6 +41,8 @@ export default function Paso3Pago({
   celular: string;
   setCelular: (v: string) => void;
   celularDeMalvinas?: string;
+  nacimiento: string;
+  setNacimiento: (v: string) => void;
   referencias: string;
   setReferencias: (v: string) => void;
   onBlurGuardar: () => void;
@@ -61,6 +65,7 @@ export default function Paso3Pago({
 
       <div className="mt-5 space-y-3">
         <CelularCampo celular={celular} setCelular={setCelular} onBlur={onBlurGuardar} celularDeMalvinas={celularDeMalvinas} error={celularError} />
+        <NacimientoCampo nacimiento={nacimiento} setNacimiento={setNacimiento} onBlur={onBlurGuardar} />
         <div>
           <label className="label-paso" htmlFor="comentarios">
             Comentarios <span className="font-normal text-[#475569]">(opcional)</span>
