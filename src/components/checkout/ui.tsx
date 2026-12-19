@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { linkWhatsApp } from '@/lib/datos';
 import { validarCelular, formatoCelular } from '@/lib/celular';
+import { formatearNacimientoTipeo, hoyCordobaISO, parsearNacimiento } from '@/lib/nacimiento';
 
 export function Radio({ activo }: { activo: boolean }) {
   return (
@@ -161,6 +162,56 @@ export function CelularCampo({
       {error && (
         <p className="mt-1.5 text-[13px] font-medium text-red-600" role="alert">
           {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Fecha de nacimiento (19-dic-2026): opcional, para que la farmacia
+// salude al paciente en su cumpleaños. Un solo campo numérico con las
+// barras puestas solas; nunca frena el «Siguiente». El error aparece
+// recién con la fecha completa (10 caracteres) o al salir del campo.
+export function NacimientoCampo({
+  nacimiento,
+  setNacimiento,
+  onBlur,
+}: {
+  nacimiento: string;
+  setNacimiento: (v: string) => void;
+  onBlur: () => void;
+}) {
+  const [salio, setSalio] = useState(false);
+  const r = parsearNacimiento(nacimiento, hoyCordobaISO());
+  const mostrarError = !r.ok && (salio || nacimiento.length >= 10);
+  return (
+    <div>
+      <label className="label-paso" htmlFor="nacimiento">
+        Fecha de nacimiento <span className="font-normal text-[#475569]">(opcional)</span>
+      </label>
+      <input
+        id="nacimiento"
+        className="input-paso tabular-nums"
+        inputMode="numeric"
+        autoComplete="bday"
+        placeholder="dd/mm/aaaa"
+        maxLength={10}
+        value={nacimiento}
+        aria-describedby="nacimiento-ayuda"
+        aria-invalid={mostrarError || undefined}
+        onChange={(e) => setNacimiento(formatearNacimientoTipeo(e.target.value))}
+        onBlur={() => {
+          setSalio(true);
+          onBlur();
+        }}
+      />
+      {mostrarError && !r.ok ? (
+        <p className="mt-1.5 text-[13px] font-medium text-red-600" role="alert">
+          {r.error}
+        </p>
+      ) : (
+        <p id="nacimiento-ayuda" className="mt-1.5 text-[13px] text-[#475569]">
+          Para saludarte en tu cumpleaños.
         </p>
       )}
     </div>
