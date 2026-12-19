@@ -27,6 +27,11 @@ export const VIAJES_CONFIRMADOS: readonly string[] = [
   '2026-12-10',
   '2026-12-17', // viaje extra, avisado por el Colegio el 15-dic (jue o vie, se cargó jueves)
   '2026-12-28',
+  // Calendario dic-2026 → feb-2027 pasado por el Colegio (19-dic).
+  '2027-01-12',
+  '2027-01-26',
+  '2027-02-11',
+  '2027-02-25',
 ];
 
 // Feriados nacionales (mismos que Malvinas). 2027: Ley 27.399; los
