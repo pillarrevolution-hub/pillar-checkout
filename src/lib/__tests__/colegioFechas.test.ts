@@ -41,24 +41,31 @@ test('4 días contra la segunda fecha — salta a la tercera', () => {
   assert.equal(r?.toISOString().slice(0, 10), '2026-10-27');
 });
 
-test('justo 5 días contra la última fecha del calendario', () => {
+test('justo 5 días contra una fecha confirmada', () => {
   const r = proximoRepartoColegio(hoyCordoba('2026-12-23'));
   assert.equal(r?.toISOString().slice(0, 10), '2026-12-28');
 });
 
+test('calendario del 19-dic: después del 28/12 vienen los viajes reales de enero y febrero', () => {
+  assert.equal(proximoRepartoColegio(hoyCordoba('2026-12-24'), VIAJES_CONFIRMADOS)?.toISOString().slice(0, 10), '2027-01-12');
+  assert.equal(proximoRepartoColegio(hoyCordoba('2027-01-08'), VIAJES_CONFIRMADOS)?.toISOString().slice(0, 10), '2027-01-26');
+  assert.equal(proximoRepartoColegio(hoyCordoba('2027-01-22'), VIAJES_CONFIRMADOS)?.toISOString().slice(0, 10), '2027-02-11');
+  assert.equal(proximoRepartoColegio(hoyCordoba('2027-02-07'), VIAJES_CONFIRMADOS)?.toISOString().slice(0, 10), '2027-02-25');
+});
+
 test('4 días contra la última confirmada — solo con las confirmadas, null', () => {
-  const r = proximoRepartoColegio(hoyCordoba('2026-12-24'), VIAJES_CONFIRMADOS);
+  const r = proximoRepartoColegio(hoyCordoba('2027-02-21'), VIAJES_CONFIRMADOS);
   assert.equal(r, null);
 });
 
 test('después de la última confirmada — solo con las confirmadas, null', () => {
-  const r = proximoRepartoColegio(hoyCordoba('2026-12-29'), VIAJES_CONFIRMADOS);
+  const r = proximoRepartoColegio(hoyCordoba('2027-02-26'), VIAJES_CONFIRMADOS);
   assert.equal(r, null);
 });
 
-test('después de la última confirmada — con el calendario completo cae en la estimada del 12/1/2027', () => {
-  assert.equal(proximoRepartoColegio(hoyCordoba('2026-12-24'))?.toISOString().slice(0, 10), '2027-01-12');
-  assert.equal(proximoRepartoColegio(hoyCordoba('2027-01-08'))?.toISOString().slice(0, 10), '2027-01-27');
+test('después de la última confirmada — con el calendario completo cae en la estimada del 12/3/2027', () => {
+  assert.equal(proximoRepartoColegio(hoyCordoba('2027-02-21'))?.toISOString().slice(0, 10), '2027-03-12');
+  assert.equal(proximoRepartoColegio(hoyCordoba('2027-03-08'))?.toISOString().slice(0, 10), '2027-03-29');
 });
 
 // C3 (14-nov): sin fecha disponible, la caja del Paso 1 muestra "Te
@@ -92,34 +99,38 @@ test('VIAJES_CONFIRMADOS y DIAS_MINIMOS_PRODUCCION quedan como se definieron', (
     '2026-12-10',
     '2026-12-17',
     '2026-12-28',
+    '2027-01-12',
+    '2027-01-26',
+    '2027-02-11',
+    '2027-02-25',
   ]);
   assert.equal(DIAS_MINIMOS_PRODUCCION, 5);
   assert.equal(DIAS_AVISO_VENCIMIENTO_CALENDARIO, 21);
 });
 
 // C3 (14-nov): aviso de mantenimiento en consola cuando falten ≤21 días
-// para la última fecha cargada (hoy: 2026-12-28) — para que alguien
+// para la última fecha cargada (hoy: 2027-02-25) — para que alguien
 // cargue el tramo siguiente a tiempo, sin esperar a que el calendario se
 // quede sin fechas.
 test('advertirSiCalendarioPorVencer: a 22 días de la última fecha — todavía no avisa', (t) => {
   const warn = t.mock.method(console, 'warn');
-  advertirSiCalendarioPorVencer(hoyCordoba('2026-12-06'));
+  advertirSiCalendarioPorVencer(hoyCordoba('2027-02-03'));
   assert.equal(warn.mock.calls.length, 0);
 });
 
 test('advertirSiCalendarioPorVencer: justo a 21 días (el límite) — avisa con el texto exacto', (t) => {
   const warn = t.mock.method(console, 'warn');
-  advertirSiCalendarioPorVencer(hoyCordoba('2026-12-07'));
+  advertirSiCalendarioPorVencer(hoyCordoba('2027-02-04'));
   assert.equal(warn.mock.calls.length, 1);
   assert.equal(
     warn.mock.calls[0].arguments[0],
-    'Calendario del Colegio vence el 28/12/2026: cargar el tramo siguiente en src/lib/colegioFechas.ts'
+    'Calendario del Colegio vence el 25/02/2027: cargar el tramo siguiente en src/lib/colegioFechas.ts'
   );
 });
 
 test('advertirSiCalendarioPorVencer: después de vencido el calendario — sigue avisando', (t) => {
   const warn = t.mock.method(console, 'warn');
-  advertirSiCalendarioPorVencer(hoyCordoba('2027-01-15'));
+  advertirSiCalendarioPorVencer(hoyCordoba('2027-03-15'));
   assert.equal(warn.mock.calls.length, 1);
 });
 

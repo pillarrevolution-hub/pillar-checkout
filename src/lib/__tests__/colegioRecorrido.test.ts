@@ -86,20 +86,23 @@ test('llegada: fuera del recorrido → día 3, "a más tardar" (como antes)', ()
   assert.ok(l.nota.includes('localidad fuera del recorrido'));
 });
 
-test('estimadas: 12/1/2027 y 27/1/2027 después del último confirmado (28/12)', () => {
+test('estimadas: 12/3/2027 y 29/3/2027 después del último confirmado (25/2)', () => {
   const est = viajesEstimados();
-  assert.deepEqual(est.slice(0, 2), ['2027-01-12', '2027-01-27']);
+  assert.deepEqual(est.slice(0, 2), ['2027-03-12', '2027-03-29']);
   assert.equal(esViajeEstimado('2026-12-28'), false);
-  assert.equal(esViajeEstimado(dia('2027-01-12')), true);
+  assert.equal(esViajeEstimado(dia('2027-01-12')), false);
+  assert.equal(esViajeEstimado(dia('2027-02-25')), false);
+  assert.equal(esViajeEstimado(dia('2027-03-12')), true);
   assert.deepEqual(FECHAS_VIAJE_COLEGIO.slice(0, VIAJES_CONFIRMADOS.length), [...VIAJES_CONFIRMADOS]);
   assert.ok(est[est.length - 1] <= '2028-01-03');
 });
 
 test('estimadas: fin de semana o feriado se corre al siguiente hábil, sin arrastrar', () => {
   const est = viajesEstimados();
-  // 26/2 + 15 = sáb 13/3 → lun 15/3; la siguiente se cuenta desde el 13/3: dom 28/3 → lun 29/3.
-  assert.ok(est.includes('2027-03-15'));
+  // 12/3 + 15 = sáb 27/3 → lun 29/3; la siguiente se cuenta desde el 27/3: dom 11/4 → lun 12/4.
   assert.ok(est.includes('2027-03-29'));
+  assert.ok(est.includes('2027-04-12'));
+  assert.ok(!est.includes('2027-03-27'));
   for (const v of est) {
     const dow = dia(v).getUTCDay();
     assert.ok(dow !== 0 && dow !== 6 && !FERIADOS_COLEGIO.includes(v), v);
@@ -107,15 +110,25 @@ test('estimadas: fin de semana o feriado se corre al siguiente hábil, sin arras
   assert.deepEqual(viajesEstimados(['2027-01-12'], '2027-01-31', ['2027-01-27']), ['2027-01-28']);
 });
 
-test('llegada con viaje estimado: "(fecha estimada)" en el título y en la nota', () => {
-  // Hoy 2026-12-24: el 28/12 ya no da 5 días → viaje estimado mar 12/1/2027.
+test('llegada con viaje confirmado de enero: sin "(fecha estimada)"', () => {
+  // Hoy 2026-12-24: el 28/12 ya no da 5 días → viaje real mar 12/1/2027 (calendario del 19-dic).
   const viaje = proximoRepartoColegio(new Date('2026-12-24T12:00:00-03:00'));
   assert.equal(viaje?.toISOString().slice(0, 10), '2027-01-12');
   const l = llegadaColegio(viaje!, 'Villa Dolores');
-  assert.equal(l.estimada, true);
+  assert.equal(l.estimada, false);
   assert.equal(l.entregaIso, '2027-01-13');
-  assert.equal(l.titulo, 'Llega a la farmacia de tu localidad el miércoles 13 de enero (fecha estimada).');
-  assert.equal(l.entrega, 'miércoles 13 de enero (fecha estimada)');
+  assert.ok(!l.titulo.includes('estimada'));
+});
+
+test('llegada con viaje estimado: "(fecha estimada)" en el título y en la nota', () => {
+  // Hoy 2027-02-21: el 25/2 ya no da 5 días → viaje estimado vie 12/3/2027.
+  const viaje = proximoRepartoColegio(new Date('2027-02-21T12:00:00-03:00'));
+  assert.equal(viaje?.toISOString().slice(0, 10), '2027-03-12');
+  const l = llegadaColegio(viaje!, 'Villa Dolores');
+  assert.equal(l.estimada, true);
+  assert.equal(l.entregaIso, '2027-03-15');
+  assert.equal(l.titulo, 'Llega a la farmacia de tu localidad el lunes 15 de marzo (fecha estimada).');
+  assert.equal(l.entrega, 'lunes 15 de marzo (fecha estimada)');
   assert.ok(l.nota.includes('(fecha estimada)'));
   assert.ok(l.nota.includes('camioneta Dante, día 1'));
 });
