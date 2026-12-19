@@ -37,8 +37,14 @@ export async function POST(req: NextRequest) {
   const envioProvincia = typeof body?.envioProvincia === 'string' ? body.envioProvincia.trim().slice(0, 60) : '';
   const envioMonto = typeof body?.envioMonto === 'number' && Number.isFinite(body.envioMonto) ? body.envioMonto : null;
   const tipo: 'contado' | 'cuotas' = body?.tipo === 'cuotas' ? 'cuotas' : 'contado';
+  // 19-dic-2026: fecha de nacimiento opcional (AAAA-MM-DD). Si no es una
+  // fecha válida se descarta en silencio; Malvinas la vuelve a validar.
+  const fechaNacimiento =
+    typeof body?.fechaNacimiento === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.fechaNacimiento)
+      ? body.fechaNacimiento
+      : '';
 
-  if (!celular && !direccion && !retiroModo && !envioLocalidad) {
+  if (!celular && !direccion && !retiroModo && !envioLocalidad && !fechaNacimiento) {
     return NextResponse.json({ ok: true });
   }
 
@@ -70,6 +76,7 @@ export async function POST(req: NextRequest) {
       envioMonto,
       tipo,
       totalEsperado,
+      ...(fechaNacimiento ? { fechaNacimiento } : {}),
     }),
   }).catch(() => null);
 

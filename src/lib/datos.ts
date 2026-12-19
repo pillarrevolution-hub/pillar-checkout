@@ -11,7 +11,8 @@ export type DatosCheckout = PayloadCheckout & {
   // Si la ficha del paciente en Malvinas ya tiene el celular cargado
   // (hoy no viene — A3, 14-nov), el Paso 2 no lo vuelve a pedir: muestra
   // una línea de solo lectura con opción de cambiarlo.
-  paciente?: { celular?: string };
+  // 19-dic-2026: + fechaNacimiento (AAAA-MM-DD o null) para precargar el campo opcional.
+  paciente?: { celular?: string; fechaNacimiento?: string | null };
   // 16-dic-2026: cápsulas, días y activos del pedido (ver resumen.ts).
   resumen?: ResumenTratamiento;
 };
