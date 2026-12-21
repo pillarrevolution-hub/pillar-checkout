@@ -11,43 +11,53 @@ export async function avisarPagoAMalvinas(
   pago: PagoMP
 ): Promise<'ok' | 'ya-estaba' | 'error' | 'ignorado'> {
   if (pago.status !== 'approved') return 'ignorado';
-  const [cotizacionId, envio, tipo] = String(pago.external_reference ?? '').split('|');
+  const [cotizacionId] = String(pago.external_reference ?? '').split('|');
   if (!cotizacionId || !/^\d+$/.test(cotizacionId)) return 'ignorado';
 
   const malvinas = (process.env.MALVINAS_URL ?? '').replace(/\/$/, '');
   const secreto = process.env.CHECKOUT_SECRET ?? '';
   if (!malvinas || !secreto) return 'error';
 
-  // v3: envioLocalidad/retiroModo/retiroLugar/envioMonto salen de la
-  // metadata de la preferencia (MP la devuelve tal cual en el pago) —
-  // `envio` se mantiene además como nombre corto, por compatibilidad con
-  // el fallback de precios fijos que todavía entiende pagada-externa.
-  const m = (pago.metadata ?? {}) as Record<string, unknown>;
-
   const res = await fetch(`${malvinas}/api/cotizaciones/${cotizacionId}/pagada-externa`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-checkout-secret': secreto },
-    body: JSON.stringify({
-      pagoId: pago.id,
-      monto: pago.transaction_amount,
-      metodo: pago.payment_method_id ?? pago.payment_type_id ?? 'mercadopago',
-      cuotas: pago.installments ?? 1,
-      envio: envio ?? '',
-      tipo: tipo ?? '',
-      retiroModo: typeof m.retiro_modo === 'string' ? m.retiro_modo : '',
-      retiroLugar: typeof m.retiro_lugar === 'string' ? m.retiro_lugar : '',
-      envioLocalidad: typeof m.envio_localidad === 'string' ? m.envio_localidad : '',
-      // B1 (16-nov): la provincia viaja aparte — ver contrato pendiente
-      // del lado de Malvinas en DESIGN.md.
-      envioProvincia: typeof m.envio_provincia === 'string' ? m.envio_provincia : '',
-      envioMonto: Number.isFinite(Number(m.envio_monto)) ? Number(m.envio_monto) : null,
-    }),
+    body: JSON.stringify(cuerpoAvisoPago(pago)),
   }).catch(() => null);
 
   if (!res) return 'error';
   if (res.ok) return 'ok';
   if (res.status === 409) return 'ya-estaba';
   return 'error';
+}
+
+// Lo que va a POST /api/cotizaciones/{id}/pagada-externa de Malvinas. Puro —
+// lo testea aviso.test.ts.
+// v3: envioLocalidad/retiroModo/retiroLugar/envioMonto salen de la
+// metadata de la preferencia (MP la devuelve tal cual en el pago) —
+// `envio` se mantiene además como nombre corto, por compatibilidad con
+// el fallback de precios fijos que todavía entiende pagada-externa.
+// 21-dic-2026: `fechaAprobada` = date_approved de MP, la hora REAL del
+// pago. Sin esto Malvinas guardaba como pagadaEn la hora en que llegaba
+// el aviso (webhook o vuelta a /gracias), que puede ser mucho más tarde.
+export function cuerpoAvisoPago(pago: PagoMP) {
+  const [, envio, tipo] = String(pago.external_reference ?? '').split('|');
+  const m = (pago.metadata ?? {}) as Record<string, unknown>;
+  return {
+    pagoId: pago.id,
+    monto: pago.transaction_amount,
+    metodo: pago.payment_method_id ?? pago.payment_type_id ?? 'mercadopago',
+    cuotas: pago.installments ?? 1,
+    fechaAprobada: pago.date_approved ?? null,
+    envio: envio ?? '',
+    tipo: tipo ?? '',
+    retiroModo: typeof m.retiro_modo === 'string' ? m.retiro_modo : '',
+    retiroLugar: typeof m.retiro_lugar === 'string' ? m.retiro_lugar : '',
+    envioLocalidad: typeof m.envio_localidad === 'string' ? m.envio_localidad : '',
+    // B1 (16-nov): la provincia viaja aparte — ver contrato pendiente
+    // del lado de Malvinas en DESIGN.md.
+    envioProvincia: typeof m.envio_provincia === 'string' ? m.envio_provincia : '',
+    envioMonto: Number.isFinite(Number(m.envio_monto)) ? Number(m.envio_monto) : null,
+  };
 }
 
 // Transferencia al CVU/alias de la cuenta (10-dic-2026, caso Marcelo
