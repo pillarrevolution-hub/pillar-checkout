@@ -138,3 +138,40 @@ test('cuerpoTransferencia: lo que va a Malvinas', () => {
   });
   assert.equal(cuerpoTransferencia({ ...transferencia, payer: null }).dniPagador, null);
 });
+
+// ---- Hora real del pago (21-dic-2026) ----
+import { cuerpoAvisoPago } from '../aviso.ts';
+
+const pagoCheckout: PagoMP = {
+  id: 195001234567,
+  status: 'approved',
+  transaction_amount: 98000,
+  external_reference: '412|cordoba|cuotas',
+  payment_method_id: 'visa',
+  installments: 3,
+  date_approved: '2026-12-21T10:42:07.000-04:00',
+  metadata: { envio_localidad: 'ALTA GRACIA', envio_provincia: 'Córdoba', envio_monto: 15000 },
+};
+
+test('cuerpoAvisoPago: manda date_approved de MP como fechaAprobada', () => {
+  assert.deepEqual(cuerpoAvisoPago(pagoCheckout), {
+    pagoId: 195001234567,
+    monto: 98000,
+    metodo: 'visa',
+    cuotas: 3,
+    fechaAprobada: '2026-12-21T10:42:07.000-04:00',
+    envio: 'cordoba',
+    tipo: 'cuotas',
+    retiroModo: '',
+    retiroLugar: '',
+    envioLocalidad: 'ALTA GRACIA',
+    envioProvincia: 'Córdoba',
+    envioMonto: 15000,
+  });
+});
+
+test('cuerpoAvisoPago: sin date_approved → null (Malvinas usa la hora del aviso)', () => {
+  const { date_approved: _, ...sinFecha } = pagoCheckout;
+  assert.equal(cuerpoAvisoPago(sinFecha).fechaAprobada, null);
+  assert.equal(cuerpoAvisoPago({ ...pagoCheckout, metadata: undefined }).envioMonto, null);
+});
