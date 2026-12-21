@@ -38,6 +38,12 @@ export default async function CotizacionCorta({
     );
   }
 
+  // Pagó con la oferta de 24 h y cerró antes de decir cómo lo recibe: el
+  // mismo link vuelve a abrir la carga de datos.
+  if (datos.pagada && datos.oferta && datos.faltaEntrega) {
+    return <Checkout payload={datos} fuente={{ c: params.id, t: params.t }} whatsapp={numero} hoy={hoy.toISOString()} montoPagado={0} />;
+  }
+
   if (datos.pagada) {
     return (
       <div className="tarjeta text-center">

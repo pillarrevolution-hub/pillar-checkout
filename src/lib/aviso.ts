@@ -57,6 +57,10 @@ export function cuerpoAvisoPago(pago: PagoMP) {
     // del lado de Malvinas en DESIGN.md.
     envioProvincia: typeof m.envio_provincia === 'string' ? m.envio_provincia : '',
     envioMonto: Number.isFinite(Number(m.envio_monto)) ? Number(m.envio_monto) : null,
+    // 21-dic-2026, oferta de 24 h: pagó sin decir todavía cómo lo recibe
+    // (`recibe` = lo único que eligió, pasadas las 24 h). Los datos llegan
+    // después por contacto-externa.
+    ...(m.oferta ? { oferta: String(m.oferta), recibe: String(m.recibe ?? ''), entregaPendiente: true } : {}),
   };
 }
 
@@ -190,6 +194,8 @@ export async function confirmarPagoDeRetorno(paymentId: string | undefined): Pro
   aprobado: boolean;
   cotizacionId: string | null;
   resumen: ResumenPago | null;
+  monto?: number;
+  recibe?: 'retiro' | 'envio' | null;
 }> {
   if (!paymentId || !/^\d+$/.test(paymentId)) return { aprobado: false, cotizacionId: null, resumen: null };
   const pago = await obtenerPago(paymentId).catch(() => null);
@@ -198,5 +204,12 @@ export async function confirmarPagoDeRetorno(paymentId: string | undefined): Pro
   console.log(`gracias: pago ${paymentId} status=${pago.status} aviso=${resultado}`);
   const cotizacionId = String(pago.external_reference ?? '').split('|')[0] || null;
   const resumen = cotizacionId && pago.metadata?.nombre ? resumenDesdePago(pago, cotizacionId) : null;
-  return { aprobado: pago.status === 'approved', cotizacionId, resumen };
+  const r = pago.metadata?.recibe;
+  return {
+    aprobado: pago.status === 'approved',
+    cotizacionId,
+    resumen,
+    monto: pago.transaction_amount,
+    recibe: r === 'envio' || r === 'retiro' ? r : null,
+  };
 }

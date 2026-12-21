@@ -43,6 +43,9 @@ export async function crearPreferencia(args: {
   // envío, o el modo de retiro, o 'retiro'.
   envio: string;
   tipo: string;
+  // Oferta de 24 h: con qué volver a /gracias y hasta cuándo se puede pagar.
+  vuelta?: { o: number; t: string };
+  vence?: string;
   // v3: metadata para reconstruir el mensaje de WhatsApp de /gracias sin
   // volver a pedirle nada a Malvinas — MP la devuelve tal cual en el pago
   // (ver obtenerPago). Mercado Pago normaliza las claves a snake_case.
@@ -56,9 +59,12 @@ export async function crearPreferencia(args: {
     envio_monto: number;
     direccion_texto: string;
     celular: string;
+    oferta?: string;
+    recibe?: string;
   };
 }): Promise<{ init_point: string }> {
   const base = baseUrl();
+  const q = args.vuelta ? `o=${args.vuelta.o}&t=${encodeURIComponent(args.vuelta.t)}` : '';
   const res = await fetch(`${API}/checkout/preferences`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
@@ -76,12 +82,13 @@ export async function crearPreferencia(args: {
       external_reference: `${args.cotizacion}|${args.envio}|${args.tipo}`,
       payment_methods: paymentMethodsPara(args.cuotas),
       back_urls: {
-        success: `${base}/gracias`,
-        pending: `${base}/gracias?pendiente=1`,
+        success: `${base}/gracias${q ? `?${q}` : ''}`,
+        pending: `${base}/gracias?pendiente=1${q ? `&${q}` : ''}`,
         failure: `${base}/error-pago`,
       },
       auto_return: 'approved',
       notification_url: `${base}/api/mp/webhook`,
+      ...(args.vence ? { expires: true, expiration_date_to: args.vence } : {}),
       statement_descriptor: 'PILLAR',
       metadata: { cotizacion: args.cotizacion, tipo: args.tipo, ...args.metadata },
     }),

@@ -63,6 +63,18 @@ const COTIZACION_167 = {
 // 16-dic-2026: con el resumen del tratamiento debajo del precio.
 const COTIZACION_168 = { ...COTIZACION_164, o: 168, resumen: { capsulas: 90, dias: 90, activos: 14, formulas: 1 } };
 
+// Oferta de 24 h (21-dic-2026): 170 vigente, 171 vencida, 172 vence a los 6 s
+// de pedirla. Lista $100.000 para que las cuentas se vean de un vistazo.
+const EN = (ms) => new Date(Date.now() + ms).toISOString();
+const OFERTA = { ...COTIZACION_168, n: 'Ana', tr: 85000, li: 100000, localidades: COTIZACION_167.localidades };
+const DINAMICAS = {
+  170: () => ({ ...OFERTA, o: 170, oferta: { vence: EN(20 * 3600e3) }, faltaEntrega: true }),
+  171: () => ({ ...OFERTA, o: 171, oferta: { vence: EN(-5 * 3600e3) }, faltaEntrega: true }),
+  174: () => ({ ...OFERTA, o: 174, comprobanteRecibido: true, oferta: { vence: EN(3600e3) }, faltaEntrega: true }),
+  172: () => ({ ...OFERTA, o: 172, oferta: { vence: EN(6000) } }),
+  173: () => ({ ...OFERTA, o: 173, pagada: true, oferta: { vence: EN(3600e3) }, faltaEntrega: true }),
+};
+
 const COTIZACIONES = { 164: COTIZACION_164, 165: COTIZACION_165, 166: COTIZACION_166, 167: COTIZACION_167, 168: COTIZACION_168 };
 
 function leerBody(req) {
@@ -96,7 +108,7 @@ const server = createServer(async (req, res) => {
 
   const matchCheckoutData = url.pathname.match(/^\/api\/cotizaciones\/(\d+)\/checkout-data$/);
   if (req.method === 'GET' && matchCheckoutData) {
-    const cotizacion = COTIZACIONES[matchCheckoutData[1]];
+    const cotizacion = DINAMICAS[matchCheckoutData[1]]?.() ?? COTIZACIONES[matchCheckoutData[1]];
     if (!cotizacion) {
       res.writeHead(404);
       res.end(JSON.stringify({ error: 'cotización de prueba inexistente en el stub' }));

@@ -23,12 +23,14 @@ export function RadioChico({ activo }: { activo: boolean }) {
 // (14-nov): bajó de 4 a 3 — el viejo Paso 2 (campos de la modalidad) se
 // fusionó con el Paso 1 (acordeón) y con "¿Cómo querés pagar?" (celular +
 // comentarios), así que el flujo numerado queda Recibir → Pago → Pagar.
-export function PasoHeader({ paso }: { paso: 1 | 2 | 3 }) {
+// `de`: 3 pasos en el flujo de siempre, 2 con la oferta de 24 h (ahí los
+// datos se piden después de pagar).
+export function PasoHeader({ paso, de = 3 }: { paso: 1 | 2 | 3; de?: 2 | 3 }) {
   return (
     <div>
-      <p className="text-[13px] font-bold uppercase tracking-[0.1em] text-[#2f6fbd]">Paso {paso} de 3</p>
+      <p className="text-[13px] font-bold uppercase tracking-[0.1em] text-[#2f6fbd]">Paso {paso} de {de}</p>
       <div className="mt-2 flex gap-1.5">
-        {[1, 2, 3].map((n) => (
+        {Array.from({ length: de }, (_, i) => i + 1).map((n) => (
           <span
             key={n}
             className={`h-[6px] w-[34px] rounded-full ${n <= paso ? 'bg-[#3d8ee7]' : 'bg-slate-200'}`}
@@ -58,6 +60,7 @@ export function AyudaWhatsApp({ whatsapp, cotizacion }: { whatsapp: string | nul
 // pero avisa y deja reintentar a mano).
 export function PasoFooter({
   onSiguiente,
+  siguienteLabel = 'Siguiente',
   siguienteDeshabilitado,
   falta,
   onVolver,
@@ -68,9 +71,10 @@ export function PasoFooter({
   onReintentarContacto,
 }: {
   onSiguiente?: () => void;
+  siguienteLabel?: string;
   siguienteDeshabilitado?: boolean;
   falta?: string;
-  onVolver: () => void;
+  onVolver?: () => void;
   volverLabel?: string;
   whatsapp: string | null;
   cotizacion: number;
@@ -82,7 +86,7 @@ export function PasoFooter({
       {onSiguiente && (
         <>
           <button className="btn-siguiente" disabled={siguienteDeshabilitado} onClick={onSiguiente}>
-            Siguiente
+            {siguienteLabel}
           </button>
           {siguienteDeshabilitado && falta && (
             <p className="text-center text-[16px] font-medium text-amber-700" aria-live="polite">
@@ -102,9 +106,11 @@ export function PasoFooter({
           </button>
         </div>
       )}
-      <button className="btn-volver" onClick={onVolver}>
-        {volverLabel}
-      </button>
+      {onVolver && (
+        <button className="btn-volver" onClick={onVolver}>
+          {volverLabel}
+        </button>
+      )}
       <AyudaWhatsApp whatsapp={whatsapp} cotizacion={cotizacion} />
     </div>
   );

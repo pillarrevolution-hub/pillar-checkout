@@ -5,6 +5,7 @@ import { mensajeConfirmacion, mensajeComprobanteTransferencia } from '@/lib/mens
 import { FARMACIAS_RED } from '@/lib/farmaciasRed';
 import { FARMACIA_BADRA } from '@/lib/farmaciaBadra';
 import { IconCheck } from '@/components/icons';
+import Checkout from '@/components/Checkout';
 import LimpiarBorrador from '@/components/checkout/LimpiarBorrador';
 
 export const dynamic = 'force-dynamic';
@@ -35,7 +36,24 @@ export default async function Gracias({
   };
 }) {
   const paymentId = searchParams.payment_id ?? searchParams.collection_id;
-  const { aprobado, cotizacionId, resumen } = await confirmarPagoDeRetorno(paymentId);
+  const { aprobado, cotizacionId, resumen, monto, recibe } = await confirmarPagoDeRetorno(paymentId);
+
+  // Oferta de 24 h: pagó primero, así que acá mismo se le piden los datos de
+  // entrega. Solo si el link firmado es el de la cotización que se pagó.
+  if (aprobado && searchParams.t && cotizacionId && searchParams.o === cotizacionId) {
+    const datos = await obtenerDatos(cotizacionId, searchParams.t);
+    if (datos?.oferta && datos.faltaEntrega !== false) {
+      return (
+        <Checkout
+          payload={{ ...datos, oferta: { ...datos.oferta, recibe: recibe ?? datos.oferta.recibe } }}
+          fuente={{ c: cotizacionId, t: searchParams.t }}
+          whatsapp={whatsappNumero()}
+          hoy={new Date().toISOString()}
+          montoPagado={monto ?? 0}
+        />
+      );
+    }
+  }
 
   const pendiente =
     !aprobado &&

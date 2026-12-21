@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { total, verificarLink, type EleccionEnvio, type PayloadCheckout } from '@/lib/firma';
-import { obtenerDatos } from '@/lib/datos';
+import { obtenerDatos, type DatosCheckout } from '@/lib/datos';
+import { envioOferta, ofertaVigente, totalOferta } from '@/lib/oferta';
 import { normalizarRetiroModo } from '@/lib/retiroModo';
 
 // Contacto del paciente (v2.2, extendido en v3 con envío/retiro): celular,
@@ -13,7 +14,7 @@ import { normalizarRetiroModo } from '@/lib/retiroModo';
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
 
-  let payload: (PayloadCheckout & { pagada?: boolean }) | null = null;
+  let payload: (PayloadCheckout & Partial<DatosCheckout>) | null = null;
   if (typeof body?.c === 'string' || typeof body?.c === 'number') {
     payload = await obtenerDatos(body.c, String(body?.t ?? ''));
   } else {
@@ -44,7 +45,15 @@ export async function POST(req: NextRequest) {
       ? body.fechaNacimiento
       : '';
 
-  if (!celular && !direccion && !retiroModo && !envioLocalidad && !fechaNacimiento) {
+  // Oferta de 24 h: el paciente paga primero y carga los datos después.
+  // `pagoIniciado` = se le acaba de mostrar el alias: ahí (y solo ahí) se
+  // fija cuánto tiene que entrar, con el reloj del servidor. Los datos que
+  // manda más tarde no tocan montos: el precio puede haber vencido en el medio.
+  const oferta = payload.oferta ?? null;
+  const pagoIniciado = !!oferta && body?.pagoIniciado === 'transferencia' && !payload.pagada;
+  const recibe = body?.recibe === 'envio' || body?.recibe === 'retiro' ? body.recibe : null;
+
+  if (!pagoIniciado && !celular && !direccion && !retiroModo && !envioLocalidad && !fechaNacimiento) {
     return NextResponse.json({ ok: true });
   }
 
@@ -55,6 +64,24 @@ export async function POST(req: NextRequest) {
         ? { modo: 'envio', monto: envioMonto ?? 0 }
         : null;
   const totalEsperado = eleccion ? total(payload, eleccion, tipo) : undefined;
+
+  let montos: Record<string, unknown> = { envioMonto, tipo, totalEsperado };
+  if (oferta) {
+    const vigente = ofertaVigente(oferta, new Date());
+    montos = {
+      oferta: true,
+      ...(pagoIniciado
+        ? {
+            pagoIniciado: 'transferencia',
+            ofertaVigente: vigente,
+            recibe,
+            envioMonto: envioOferta(vigente, recibe),
+            totalEsperado: totalOferta(payload.tr, vigente, 'contado', recibe),
+            tipo: 'contado',
+          }
+        : {}),
+    };
+  }
 
   const malvinas = (process.env.MALVINAS_URL ?? '').replace(/\/$/, '');
   const secreto = process.env.CHECKOUT_SECRET ?? '';
@@ -73,9 +100,7 @@ export async function POST(req: NextRequest) {
       retiroLugar,
       envioLocalidad,
       envioProvincia,
-      envioMonto,
-      tipo,
-      totalEsperado,
+      ...montos,
       ...(fechaNacimiento ? { fechaNacimiento } : {}),
     }),
   }).catch(() => null);
