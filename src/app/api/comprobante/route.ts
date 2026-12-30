@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verificarLink, type PayloadCheckout } from '@/lib/firma';
+import { esDemo } from '@/lib/demo';
 import { obtenerDatos } from '@/lib/datos';
 
 // Aviso de transferencia por WhatsApp (C4, 16-nov): se eliminó la subida
@@ -26,6 +27,8 @@ export async function POST(req: NextRequest) {
   if (payload.pagada) {
     return NextResponse.json({ error: 'Este pedido ya está pago.' }, { status: 409 });
   }
+
+  if (esDemo(body?.c, body?.t)) return NextResponse.json({ ok: true });
 
   const o = payload.o;
   const nombre = payload.n ?? '';

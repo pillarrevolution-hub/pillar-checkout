@@ -132,3 +132,23 @@ test('transfirió y cerró: al reabrir puede cargar la entrega sin pagar de nuev
   await page.getByRole('button', { name: 'Cargar los datos de entrega' }).click();
   await expect(page.getByRole('heading', { name: '¿Cómo querés recibirlo?' })).toBeVisible();
 });
+
+// Modo de prueba (/prueba): con CHECKOUT_DEMO=1 en .env.local.
+test('modo de prueba: se recorre entero sin Malvinas ni Mercado Pago', async ({ page }) => {
+  test.skip(process.env.CHECKOUT_DEMO !== '1', 'requiere CHECKOUT_DEMO=1');
+  await page.goto('/prueba');
+  await page.screenshot({ path: join(DIR, 'prueba-390.png') });
+  await page.getByRole('link', { name: /Pasaron las 24 h/ }).click();
+  await page.getByRole('radio', { name: /Me lo mandan/ }).click();
+  await page.getByRole('radio', { name: /Mercado Pago/ }).click();
+  await page.getByRole('button', { name: 'Pagar $98.000' }).click();
+  await page.getByRole('link', { name: 'Hacer como que pagué' }).click();
+  await expect(page.getByText('Recibimos tu pago de $98.000')).toBeVisible();
+  await page.fill('#envio-localidad', 'Rosario');
+  await page.fill('#calle', 'Oroño 1200');
+  await page.locator('#envio-provincia').selectOption('Santa Fe');
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await page.fill('#celular', '3511234567');
+  await page.getByRole('button', { name: 'Confirmar mis datos' }).click();
+  await expect(page.getByText('¡Listo, Ana! Ya tenemos todo')).toBeVisible();
+});

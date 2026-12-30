@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { total, verificarLink, type EleccionEnvio, type PayloadCheckout } from '@/lib/firma';
+import { esDemo } from '@/lib/demo';
 import { obtenerDatos, type DatosCheckout } from '@/lib/datos';
 import { envioOferta, ofertaVigente, totalOferta } from '@/lib/oferta';
 import { normalizarRetiroModo } from '@/lib/retiroModo';
@@ -21,6 +22,8 @@ export async function POST(req: NextRequest) {
     payload = verificarLink(body?.p, body?.t);
   }
   if (!payload) return NextResponse.json({ error: 'Link inválido' }, { status: 400 });
+
+  if (esDemo(body?.c, body?.t)) return NextResponse.json({ ok: true });
 
   const celular = typeof body?.celular === 'string' ? body.celular.trim().slice(0, 60) : '';
   const direccion = typeof body?.direccion === 'string' ? body.direccion.trim().slice(0, 300) : '';

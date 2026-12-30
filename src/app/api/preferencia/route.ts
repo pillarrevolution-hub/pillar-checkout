@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { montoEnvio, total, verificarLink, type EleccionEnvio, type PayloadCheckout } from '@/lib/firma';
+import { esDemo } from '@/lib/demo';
 import { obtenerDatos, type DatosCheckout } from '@/lib/datos';
 import { envioOferta, ofertaVigente, totalOferta, vencimientoPreferencia } from '@/lib/oferta';
 import { tarifaEnvio } from '@/lib/envios';
@@ -109,6 +110,10 @@ async function preferenciaOferta(payload: PayloadCheckout & Partial<DatosCheckou
   if (!vigente && !recibe) return NextResponse.json({ error: 'Elegí cómo lo recibís' }, { status: 400 });
   if (Number(body?.montoMostrado) !== monto) {
     return NextResponse.json({ error: 'El precio se actualizó. Recargá la página para ver el nuevo.' }, { status: 409 });
+  }
+
+  if (esDemo(body?.c, body?.t)) {
+    return NextResponse.json({ init_point: `/prueba/mp?o=${payload.o}&monto=${monto}${recibe ? `&recibe=${recibe}` : ''}` });
   }
 
   try {
