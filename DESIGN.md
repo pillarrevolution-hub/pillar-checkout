@@ -112,3 +112,20 @@ Tests nuevos: `src/lib/__tests__/envios.test.ts` (`tarifaEnvio`: Córdoba capita
 ### Paso 1 · Interior de Córdoba — caja de fecha por recorrido de camionetas (02-dic-2026)
 
 La caja de fecha del Colegio (`bg-slate-50`, ícono de calendario) muestra la llegada exacta según el recorrido de la camioneta que pasa por la localidad (`src/lib/colegioRecorrido.ts`): título 18px bold "Llega a la farmacia de tu localidad el {fecha}." (fuera del recorrido: "a más tardar el {fecha}"). Si el viaje es estimado, el título suma "(fecha estimada)" y debajo va una línea 15px semibold `#2d5175` (el mismo azul de la caja informativa de arriba) "Te confirmamos la fecha exacta por WhatsApp."; en ese caso la línea secundaria NO repite la fecha del viaje ni vuelve a nombrar WhatsApp, para que no queden tres fechas ni dos avisos seguidos. Título con `text-balance` (sin palabras sueltas en el último renglón a 390px) y la columna de texto con `min-w-0` para que nada se salga de la caja. Capturas: `Docs/capturas-02dic-recorrido/` (390 y 1440).
+
+### Oferta por pagar en 24 h — pagar primero, datos después (21-dic-2026)
+
+Pedido de Tomi. Solo para las cotizaciones en las que Malvinas manda `oferta: { vence }` en `checkout-data`; sin ese dato (links ya mandados) el checkout es el de siempre. Reglas y cuentas en `src/lib/oferta.ts`, todas sobre la lista (el precio original):
+
+| | Dentro de las 24 h | Después |
+| --- | --- | --- |
+| Transferencia o Mercado Pago | 20% + envío gratis | 10% + envío |
+| 3 cuotas | 5% + envío gratis | precio original + envío |
+
+Envío después de las 24 h: $8.000, solo a domicilio (por eso ahí, y solo ahí, se pregunta «¿Cómo lo recibís?» antes de pagar).
+
+Orden: Oferta y medio de pago → Mercado Pago o alias → entrega → celular → listo (o «mandanos el comprobante»). El vencimiento se dice con día y hora, sin cuenta regresiva. El precio lo decide el servidor: si venció con la pantalla abierta responde 409 y la pantalla muestra el precio actual, nunca se cobra un monto distinto del que se vio. La preferencia de Mercado Pago vence una hora después de la oferta. El oro sigue siendo exclusivo del descuento.
+
+**Que nadie pague y se vaya sin dejar los datos:** se piden también con el pago en proceso, una carga a medias no se guarda, el navegador avisa al cerrar y el mismo link retoma la carga. `faltaEntrega` es true mientras falte cualquier dato del paciente (forma, dirección o celular).
+
+**Contrato con Malvinas:** `checkout-data` manda `oferta` y `faltaEntrega` (también con la cotización ya paga); `contacto-externa` recibe `pagoIniciado: 'transferencia'` con `totalEsperado` al mostrar el alias, y los datos de entrega después del pago sin montos; `pagada-externa` recibe `oferta`, `recibe` y `entregaPendiente: true`. Capturas: `Docs/capturas-21dic-oferta/`.

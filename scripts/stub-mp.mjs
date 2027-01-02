@@ -63,9 +63,31 @@ const PAGOS = {
   },
 };
 
-const server = createServer((req, res) => {
+// Oferta de 24 h (21-dic-2026): pagos sin datos de entrega.
+PAGOS['9010'] = { id: 9010, status: 'approved', transaction_amount: 80000, installments: 1, external_reference: '170|a-definir|contado', metadata: { ...METADATA_BASE, nombre: 'Ana', tipo: 'contado', envio_monto: 0, oferta: '24h', recibe: '' } };
+PAGOS['9011'] = { id: 9011, status: 'approved', transaction_amount: 98000, installments: 1, external_reference: '171|a-definir|contado', metadata: { ...METADATA_BASE, nombre: 'Ana', tipo: 'contado', envio_monto: 8000, oferta: 'vencida', recibe: 'envio' } };
+
+let ultimaPreferencia = null;
+
+const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   res.setHeader('Content-Type', 'application/json');
+
+  // Crear preferencia: guarda el body y «cobra» volviendo directo a success.
+  if (req.method === 'POST' && url.pathname === '/checkout/preferences') {
+    let raw = '';
+    for await (const c of req) raw += c;
+    ultimaPreferencia = JSON.parse(raw);
+    const pago = ultimaPreferencia.external_reference.startsWith('171') ? 9011 : 9010;
+    res.writeHead(201);
+    res.end(JSON.stringify({ init_point: `${ultimaPreferencia.back_urls.success}&payment_id=${pago}` }));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/debug/ultima-preferencia') {
+    res.writeHead(200);
+    res.end(JSON.stringify(ultimaPreferencia));
+    return;
+  }
 
   const match = url.pathname.match(/^\/v1\/payments\/(\d+)$/);
   if (req.method === 'GET' && match) {

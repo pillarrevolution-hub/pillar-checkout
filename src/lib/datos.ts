@@ -1,5 +1,7 @@
 import type { PayloadCheckout } from './firma';
 import type { ResumenTratamiento } from './resumen';
+import type { Oferta } from './oferta';
+import { datosDemo, esDemo } from './demo';
 
 // Datos VIVOS de la cotización para el link corto /c/{id}/{t}: se piden a
 // Malvinas (checkout-data) con la firma como credencial. Si el precio se
@@ -15,9 +17,16 @@ export type DatosCheckout = PayloadCheckout & {
   paciente?: { celular?: string; fechaNacimiento?: string | null };
   // 16-dic-2026: cápsulas, días y activos del pedido (ver resumen.ts).
   resumen?: ResumenTratamiento;
+  // 21-dic-2026: solo en cotizaciones nuevas (ver oferta.ts). Sin esto, el
+  // checkout de siempre.
+  oferta?: Oferta | null;
+  // Ya pagó pero todavía no dijo cómo lo recibe: el link vuelve a abrir la
+  // carga de datos en vez de «ya está pago».
+  faltaEntrega?: boolean;
 };
 
 export async function obtenerDatos(id: string | number, t: string): Promise<DatosCheckout | null> {
+  if (esDemo(id, t)) return datosDemo(id);
   const base = (process.env.MALVINAS_URL ?? '').replace(/\/$/, '');
   // Firma corta de 12 hex (v2.3.1, "el link sigue largo") o la vieja de 32
   // — Malvinas valida las dos, los links ya mandados siguen andando.

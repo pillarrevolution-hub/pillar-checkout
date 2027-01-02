@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { montoEnvio, total, verificarLink, type EleccionEnvio, type PayloadCheckout } from '@/lib/firma';
-import { obtenerDatos } from '@/lib/datos';
+import { esDemo } from '@/lib/demo';
+import { obtenerDatos, type DatosCheckout } from '@/lib/datos';
+import { envioOferta, ofertaVigente, totalOferta, vencimientoPreferencia } from '@/lib/oferta';
 import { tarifaEnvio } from '@/lib/envios';
 import { crearPreferencia } from '@/lib/mp';
 import { normalizarRetiroModo } from '@/lib/retiroModo';
@@ -16,7 +18,7 @@ import { normalizarRetiroModo } from '@/lib/retiroModo';
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
 
-  let payload: (PayloadCheckout & { pagada?: boolean }) | null = null;
+  let payload: (PayloadCheckout & Partial<DatosCheckout>) | null = null;
   if (typeof body?.c === 'string' || typeof body?.c === 'number') {
     payload = await obtenerDatos(body.c, String(body?.t ?? ''));
   } else {
@@ -26,6 +28,8 @@ export async function POST(req: NextRequest) {
   if (payload.pagada) {
     return NextResponse.json({ error: 'Este pedido ya está pago.' }, { status: 409 });
   }
+
+  if (payload.oferta) return preferenciaOferta(payload, body);
 
   // Un retiroModo desconocido nunca frena un pago: se ignora y el
   // paciente sigue como si hubiera elegido retiro sin especificar medio.
@@ -81,6 +85,65 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     // Nunca se le manda al paciente el motivo técnico (token faltante,
     // respuesta de Mercado Pago, etc.) — eso queda en el log del server.
+    console.error('preferencia: no se pudo crear el pago —', e?.message ?? e);
+    return NextResponse.json({ error: 'No pudimos iniciar el pago — probá de nuevo en un ratito' }, { status: 502 });
+  }
+}
+
+// Oferta de 24 h: se paga antes de cargar los datos de entrega, así que acá
+// no se piden. El precio lo decide el reloj del servidor; si venció mientras
+// el paciente miraba la pantalla, no se le cobra un monto distinto del que
+// vio: se le avisa y toca de nuevo.
+async function preferenciaOferta(payload: PayloadCheckout & Partial<DatosCheckout>, body: any) {
+  const oferta = payload.oferta!;
+  const vigente = ofertaVigente(oferta, new Date());
+  const tipo = body?.tipo === 'cuotas' ? 'cuotas' : 'contado';
+  const recibe = body?.recibe === 'envio' || body?.recibe === 'retiro' ? body.recibe : null;
+  const monto = totalOferta(payload.tr, vigente, tipo, recibe);
+
+  if (!vigente && Number(body?.montoMostrado) !== totalOferta(payload.tr, false, tipo, recibe)) {
+    return NextResponse.json(
+      { error: 'La oferta de 24 horas terminó. Te mostramos el precio actual.', vencida: true },
+      { status: 409 }
+    );
+  }
+  if (!vigente && !recibe) return NextResponse.json({ error: 'Elegí cómo lo recibís' }, { status: 400 });
+  if (Number(body?.montoMostrado) !== monto) {
+    return NextResponse.json({ error: 'El precio se actualizó. Recargá la página para ver el nuevo.' }, { status: 409 });
+  }
+
+  if (esDemo(body?.c, body?.t)) {
+    return NextResponse.json({ init_point: `/prueba/mp?o=${payload.o}&monto=${monto}${recibe ? `&recibe=${recibe}` : ''}` });
+  }
+
+  try {
+    const pref = await crearPreferencia({
+      cotizacion: payload.o,
+      titulo: 'Tratamiento personalizado PILL.AR',
+      monto,
+      cuotas: tipo === 'cuotas' ? 3 : 1,
+      envio: 'a-definir',
+      tipo,
+      // La vuelta trae el par firmado del link, para poder pedirle los datos
+      // de entrega en /gracias sin que tenga que abrir el link de nuevo.
+      vuelta: typeof body?.c === 'string' || typeof body?.c === 'number' ? { o: payload.o, t: String(body.t) } : undefined,
+      vence: vigente ? vencimientoPreferencia(oferta.vence) : undefined,
+      metadata: {
+        nombre: payload.n,
+        retiro_modo: '',
+        retiro_lugar: '',
+        retiro_fecha_colegio: '',
+        envio_localidad: '',
+        envio_provincia: '',
+        envio_monto: envioOferta(vigente, recibe),
+        direccion_texto: '',
+        celular: '',
+        oferta: vigente ? '24h' : 'vencida',
+        recibe: recibe ?? '',
+      },
+    });
+    return NextResponse.json({ init_point: pref.init_point });
+  } catch (e: any) {
     console.error('preferencia: no se pudo crear el pago —', e?.message ?? e);
     return NextResponse.json({ error: 'No pudimos iniciar el pago — probá de nuevo en un ratito' }, { status: 502 });
   }

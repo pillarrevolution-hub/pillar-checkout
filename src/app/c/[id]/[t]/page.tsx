@@ -1,3 +1,4 @@
+import { esDemo } from '@/lib/demo';
 import { obtenerDatos, linkWhatsApp, whatsappNumero } from '@/lib/datos';
 import { advertirSiCalendarioPorVencer, resolverHoy } from '@/lib/colegioFechas';
 import { IconCheck, IconLock } from '@/components/icons';
@@ -13,7 +14,7 @@ export default async function CotizacionCorta({
   searchParams,
 }: {
   params: { id: string; t: string };
-  searchParams: { hoy?: string };
+  searchParams: { hoy?: string; pagado?: string; recibe?: string };
 }) {
   const datos = await obtenerDatos(params.id, params.t);
   const numero = whatsappNumero();
@@ -36,6 +37,26 @@ export default async function CotizacionCorta({
         </p>
       </div>
     );
+  }
+
+  // Modo de prueba: la vuelta del Mercado Pago simulado.
+  if (searchParams.pagado && datos.oferta && esDemo(params.id, params.t)) {
+    const recibe = searchParams.recibe === 'envio' || searchParams.recibe === 'retiro' ? searchParams.recibe : null;
+    return (
+      <Checkout
+        payload={{ ...datos, oferta: { ...datos.oferta, recibe } }}
+        fuente={{ c: params.id, t: params.t }}
+        whatsapp={numero}
+        hoy={hoy.toISOString()}
+        montoPagado={Number(searchParams.pagado) || 0}
+      />
+    );
+  }
+
+  // Pagó con la oferta de 24 h y cerró antes de decir cómo lo recibe: el
+  // mismo link vuelve a abrir la carga de datos.
+  if (datos.pagada && datos.oferta && datos.faltaEntrega) {
+    return <Checkout payload={datos} fuente={{ c: params.id, t: params.t }} whatsapp={numero} hoy={hoy.toISOString()} montoPagado={0} />;
   }
 
   if (datos.pagada) {

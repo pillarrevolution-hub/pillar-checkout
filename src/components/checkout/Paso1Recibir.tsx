@@ -57,6 +57,7 @@ export default function Paso1Recibir({
   onBlurGuardar,
   onSiguiente,
   onVolver,
+  despuesDePagar,
 }: {
   cotizacion: number;
   hayEnvios: boolean;
@@ -94,8 +95,14 @@ export default function Paso1Recibir({
   avisoPrecioActualizado?: string | null;
   onBlurGuardar: () => void;
   onSiguiente: () => void;
-  onVolver: () => void;
+  onVolver?: () => void;
+  // Oferta de 24 h: esta pantalla viene DESPUÉS del pago. `encabezado` va
+  // arriba de todo; `solo` = lo que ya eligió (y pagó) pasadas las 24 h;
+  // `textoEnvio` reemplaza la caja de precio del envío.
+  despuesDePagar?: { encabezado: React.ReactNode; solo: 'retiro' | 'envio' | null; textoEnvio: string };
 }) {
+  const verRetiro = despuesDePagar?.solo !== 'envio';
+  const verEnvio = despuesDePagar?.solo !== 'retiro';
   // B1 (16-nov): sin tarifario — el monto sale solo de la provincia
   // (Google o el `<select>` de Plan B más abajo), nunca de la localidad.
   const montoEnvio = recibe === 'envio' ? tarifaEnvio(provincia) : null;
@@ -149,11 +156,12 @@ export default function Paso1Recibir({
 
   return (
     <>
-      <PasoHeader paso={1} />
+      {despuesDePagar?.encabezado}
+      <PasoHeader paso={1} de={despuesDePagar ? 2 : 3} />
       <h2 className="mt-5 font-sans text-[26px] font-bold text-tinta">¿Cómo querés recibirlo?</h2>
 
       <div className="mt-5 space-y-3" role="radiogroup" aria-label="¿Cómo querés recibirlo?">
-        <button
+        {verRetiro && <button
           id="btn-retiro"
           className={`opcion ${
             recibe === 'retiro' ? 'rounded-b-none border-b-0 border-[#3d8ee7] bg-[#f2f8ff]' : 'border-slate-200 bg-white hover:border-slate-300'
@@ -171,14 +179,14 @@ export default function Paso1Recibir({
               <span className="block text-[15px] text-[#475569]">Sin cargo. Córdoba capital e interior.</span>
             </span>
           </span>
-        </button>
+        </button>}
 
         {recibe === 'retiro' && (
           <div
             id="panel-retiro"
             role="region"
             aria-labelledby="btn-retiro"
-            className="-mt-3 space-y-2 rounded-b-xl border-2 border-t-0 border-[#3d8ee7] bg-[#f2f8ff] p-3 fade-paso"
+            className="!mt-0 space-y-2 rounded-b-xl border-2 border-t-0 border-[#3d8ee7] bg-[#f2f8ff] p-3 fade-paso"
           >
             <button
               id="btn-red"
@@ -483,7 +491,7 @@ export default function Paso1Recibir({
           </div>
         )}
 
-        {hayEnvios ? (
+        {!verEnvio ? null : hayEnvios ? (
           <button
             id="btn-envio"
             className={`opcion ${
@@ -541,7 +549,7 @@ export default function Paso1Recibir({
             id="panel-envio"
             role="region"
             aria-labelledby="btn-envio"
-            className="-mt-3 space-y-3 rounded-b-xl border-2 border-t-0 border-[#3d8ee7] bg-[#f2f8ff] p-3.5 fade-paso"
+            className="!mt-0 space-y-3 rounded-b-xl border-2 border-t-0 border-[#3d8ee7] bg-[#f2f8ff] p-3.5 fade-paso"
           >
             <div>
               <label className="label-paso" htmlFor="envio-localidad">
@@ -570,7 +578,7 @@ export default function Paso1Recibir({
                 }`}
                 aria-live="polite"
               >
-                <p className="tabular-nums text-[18px] font-bold">Envío incluido en el precio</p>
+                <p className="tabular-nums text-[18px] font-bold">{despuesDePagar?.textoEnvio ?? 'Envío incluido en el precio'}</p>
               </div>
             )}
 
@@ -682,7 +690,7 @@ export default function Paso1Recibir({
         siguienteDeshabilitado={!puedeAvanzar}
         falta={falta}
         onVolver={onVolver}
-        volverLabel="Volver al inicio"
+        volverLabel={despuesDePagar ? 'Volver' : 'Volver al inicio'}
         whatsapp={whatsapp}
         cotizacion={cotizacion}
         errorContacto={errorContacto}

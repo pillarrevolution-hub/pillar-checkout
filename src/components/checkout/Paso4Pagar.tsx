@@ -25,6 +25,7 @@ export default function Paso4Pagar({
   resumen,
   whatsapp,
   onVolver,
+  oferta,
 }: {
   cotizacion: number;
   nombre: string;
@@ -43,6 +44,9 @@ export default function Paso4Pagar({
   resumen?: string[];
   whatsapp: string | null;
   onVolver: () => void;
+  // Oferta de 24 h: el comprobante se manda al final, después de cargar los
+  // datos. `vence` = hasta cuándo vale el precio (null si ya es el común).
+  oferta?: { vence: string | null; onYaTransferi: () => void };
 }) {
   const [copiado, setCopiado] = useState<'alias' | 'monto' | null>(null);
   // C4 (16-nov): se eliminó la subida de archivo — el comprobante va por
@@ -84,7 +88,9 @@ export default function Paso4Pagar({
             Transferí {formatoPeso(monto)} a este alias
           </h2>
           <p className="mt-2 text-[15px] text-[#475569]">
-            1. Copiá el alias o el monto y transferí desde tu banco o billetera.
+            {oferta
+              ? `Desde tu banco o billetera.${oferta.vence ? ` Este precio vale hasta ${oferta.vence}.` : ''}`
+              : '1. Copiá el alias o el monto y transferí desde tu banco o billetera.'}
           </p>
 
           {comprobanteRecibido && (
@@ -124,6 +130,18 @@ export default function Paso4Pagar({
               </button>
             </div>
 
+            {oferta ? (
+              <div className="pt-3">
+                <p className="mb-3 text-[16px] text-tinta">
+                  <b>Después de transferir, volvé a esta página</b> y tocá «Ya transferí»: falta que nos digas dónde
+                  entregarte el pedido.
+                </p>
+                <button className="btn-siguiente" disabled={enviandoAviso} onClick={oferta.onYaTransferi}>
+                  {enviandoAviso ? 'Avisando…' : 'Ya transferí'}
+                </button>
+              </div>
+            ) : (
+            <>
             <p className="pt-2 text-[18px] text-tinta">2. Cuando termines, avisanos por WhatsApp con el comprobante:</p>
             {linkComprobanteWhatsApp && (
               <a
@@ -148,6 +166,8 @@ export default function Paso4Pagar({
               >
                 {enviandoAviso ? 'Avisando…' : 'Ya envié el comprobante'}
               </button>
+            )}
+            </>
             )}
           </div>
         </>

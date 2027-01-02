@@ -16,10 +16,16 @@ import { descripcionRecibo, type ReciboElegido } from '@/lib/mensajes';
 import { RETIRO_LUGAR_BADRA } from '@/lib/farmaciaBadra';
 import { proximoRepartoColegio, fechaRepartoTexto } from '@/lib/colegioFechas';
 import { llegadaColegio as calcularLlegadaColegio } from '@/lib/colegioRecorrido';
+import { ofertaVigente, preciosOferta, textoMomento, totalOferta } from '@/lib/oferta';
+import { mensajeComprobanteTransferencia } from '@/lib/mensajes';
 import Home from './checkout/Home';
+import Oferta from './checkout/Oferta';
+import { validarCelular } from '@/lib/celular';
+import { DatosContacto, DatosListos } from './checkout/DatosDespues';
 import Paso1Recibir from './checkout/Paso1Recibir';
 import Paso3Pago, { type Pago } from './checkout/Paso3Pago';
 import Paso4Pagar from './checkout/Paso4Pagar';
+import { IconCheck } from './icons';
 import { hoyCordobaISO, isoANacimiento, parsearNacimiento } from '@/lib/nacimiento';
 
 // ---------------------------------------------------------------
@@ -43,7 +49,10 @@ import { hoyCordobaISO, isoANacimiento, parsearNacimiento } from '@/lib/nacimien
 // transferencia dejó de ser una 5ª pantalla del wizard — "Ya envié el
 // comprobante" ahora navega afuera, a /gracias (mismo destino que vuelve
 // de Mercado Pago), así que el `Paso` más alto es 3.
-type Paso = 0 | 1 | 2 | 3;
+// 21-dic-2026, con la oferta de 24 h el orden cambia (pagar primero):
+// 0 Oferta → 3 Transferir (o Mercado Pago, afuera) → 1 Recibir → 2 Datos →
+// 4 Listo. Al volver de Mercado Pago (`montoPagado`) arranca en 1.
+type Paso = 0 | 1 | 2 | 3 | 4;
 type Recibe = 'retiro' | 'envio' | null;
 type RetiroModo = 'red' | 'colegio' | 'badra' | '';
 
@@ -85,6 +94,11 @@ type Estado = {
   // («dd/mm/aaaa»). Malvinas la usa para saludar al paciente en su cumple.
   nacimiento: string;
   pago: Pago;
+  // Oferta de 24 h: lo que transfirió (el precio puede vencer mientras
+  // carga los datos; el que vale es el que se le mostró al transferir).
+  montoTransferido: number | null;
+  // Pasadas las 24 h: lo que eligió antes de pagar, de eso dependió el envío.
+  reciboPagado: Recibe;
 };
 
 const ESTADO_INICIAL: Estado = {
@@ -105,6 +119,8 @@ const ESTADO_INICIAL: Estado = {
   celular: '',
   nacimiento: '',
   pago: 'transferencia',
+  montoTransferido: null,
+  reciboPagado: null,
 };
 
 type CampoEditable = Exclude<keyof Estado, 'paso'>;
@@ -176,9 +192,9 @@ function reducerPaso(estado: Estado, accion: Accion): Estado {
   }
 }
 
-function cargarDraft(o: number): Estado | null {
+function cargarDraft(clave: string): Estado | null {
   try {
-    const raw = sessionStorage.getItem(claveDraft(o));
+    const raw = sessionStorage.getItem(clave);
     if (!raw) return null;
     const d = JSON.parse(raw);
     if (typeof d?.paso !== 'number') return null;
@@ -194,13 +210,37 @@ export default function Checkout({
   whatsapp,
   comprobanteRecibido = false,
   hoy,
+  montoPagado = null,
+  pagoEnProceso = false,
 }: {
   payload: DatosCheckout;
   fuente: { c: string; t: string } | { p: string; t: string };
   whatsapp: string | null;
   comprobanteRecibido?: boolean;
   hoy: string;
+  // Volvió de Mercado Pago con el pago aprobado (o reabrió el link ya pago
+  // sin haber cargado la entrega): solo falta pedirle los datos. 0 = pagó,
+  // pero no sabemos cuánto mostrarle.
+  montoPagado?: number | null;
+  // Volvió de Mercado Pago, pero el pago todavía no está aprobado.
+  pagoEnProceso?: boolean;
 }) {
+  const oferta = payload.oferta ?? null;
+  const yaPago = montoPagado !== null;
+  const pasoInicial: Paso = yaPago ? 1 : 0;
+  // Borrador propio para la carga posterior al pago: el de antes de pagar
+  // quedó parado en la pantalla de la oferta.
+  const clave = claveDraft(payload.o) + (yaPago ? '-datos' : '');
+  const [vigente, setVigente] = useState(() => ofertaVigente(oferta, new Date(hoy)));
+  // Con la pantalla abierta, el precio cambia solo al vencer. Se cuenta desde
+  // la hora del servidor (`hoy`), no desde el reloj del celular.
+  useEffect(() => {
+    if (!oferta || !vigente) return;
+    const falta = Date.parse(oferta.vence) - Date.parse(hoy);
+    const id = setTimeout(() => setVigente(false), Math.min(falta, 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [oferta, vigente, hoy]);
+
   const [estado, dispatch] = useReducer(reducerPaso, ESTADO_INICIAL);
   const {
     paso,
@@ -220,6 +260,8 @@ export default function Checkout({
     celular,
     nacimiento,
     pago,
+    montoTransferido,
+    reciboPagado,
   } = estado;
 
   function campo<K extends CampoEditable>(nombre: K, valor: Estado[K]) {
@@ -304,11 +346,11 @@ export default function Checkout({
   useEffect(() => {
     if (estado === ESTADO_INICIAL) return;
     try {
-      sessionStorage.setItem(claveDraft(payload.o), JSON.stringify(estado));
+      sessionStorage.setItem(clave, JSON.stringify(estado));
     } catch {
       /* sessionStorage no disponible — sin borrador, no rompe nada */
     }
-  }, [estado, payload.o]);
+  }, [estado, clave]);
 
   // El reducer siempre arranca en ESTADO_INICIAL (paso 0) para que el
   // primer render del cliente coincida con el del server — sessionStorage
@@ -318,9 +360,14 @@ export default function Checkout({
   // (corre antes de pintar, así no se ve un flash de la Home) y de paso
   // se deja el history.pushState reflejando el paso restaurado.
   useLayoutEffect(() => {
-    const draft = cargarDraft(payload.o);
+    const draft = cargarDraft(clave);
     if (draft) dispatch({ type: 'restaurar', estado: draft });
     else {
+      if (pasoInicial) dispatch({ type: 'paso', paso: pasoInicial });
+      if (oferta?.recibe) {
+        dispatch({ type: 'elegirRecibe', valor: oferta.recibe });
+        dispatch({ type: 'campo', campo: 'reciboPagado', valor: oferta.recibe });
+      }
       if (payload.paciente?.celular) dispatch({ type: 'campo', campo: 'celular', valor: payload.paciente.celular });
       const nac = isoANacimiento(payload.paciente?.fechaNacimiento);
       if (nac) dispatch({ type: 'campo', campo: 'nacimiento', valor: nac });
@@ -330,11 +377,11 @@ export default function Checkout({
     // clave `paso`: reemplazar el objeto entero deja a Next sin sus datos
     // y su handler de popstate, al no encontrarlos, fuerza una recarga
     // completa en vez de solo re-renderizar — eso era el "parpadeo".
-    window.history.replaceState({ ...window.history.state, paso: draft?.paso ?? 0 }, '');
+    window.history.replaceState({ ...window.history.state, paso: draft?.paso ?? pasoInicial }, '');
     setListo(true);
     function onPop(e: PopStateEvent) {
       const p = (e.state as { paso?: number } | null)?.paso;
-      dispatch({ type: 'paso', paso: (typeof p === 'number' ? p : 0) as Paso });
+      dispatch({ type: 'paso', paso: (typeof p === 'number' ? p : pasoInicial) as Paso });
     }
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -433,7 +480,9 @@ export default function Checkout({
   // Guarda contacto/elección en Malvinas. Si falla, NO marca la clave como
   // guardada (para que el próximo Siguiente — o "Reintentar" — lo
   // reintente solo) y prende el aviso ámbar; nunca bloquea avanzar.
-  async function guardarContacto() {
+  // Devuelve si quedó guardado (después de pagar sí importa: es lo único que
+  // dice adónde va el pedido).
+  async function guardarContacto(): Promise<boolean> {
     const cel = celular.trim();
     const envioLocalidadEnviar = recibe === 'envio' && envioLocalidadTexto.trim() ? tituloLocalidad(envioLocalidadTexto.trim()) : '';
     // B1: la provincia viaja APARTE de la localidad — es lo único de lo
@@ -455,7 +504,7 @@ export default function Checkout({
     const fechaNacimientoEnviar = nac.ok ? nac.iso : '';
     const envioMontoEnviar = envioLocalidadEnviar ? (payload.envioAdentro ? 0 : (montoEnvioCalculado ?? 0)) : null;
 
-    if (!cel && !direccionParaGuardar && !envioLocalidadEnviar && !retiroModoEnviar && !fechaNacimientoEnviar) return;
+    if (!cel && !direccionParaGuardar && !envioLocalidadEnviar && !retiroModoEnviar && !fechaNacimientoEnviar) return true;
     const clave = JSON.stringify([
       cel,
       direccionParaGuardar,
@@ -466,7 +515,7 @@ export default function Checkout({
       tipoEnviar,
       fechaNacimientoEnviar,
     ]);
-    if (clave === ultimoContacto.current) return;
+    if (clave === ultimoContacto.current) return true;
 
     try {
       const res = await fetch('/api/contacto', {
@@ -488,8 +537,10 @@ export default function Checkout({
       if (!res.ok) throw new Error();
       ultimoContacto.current = clave;
       setErrorContacto(false);
+      return true;
     } catch {
       setErrorContacto(true);
+      return false;
     }
   }
 
@@ -503,6 +554,7 @@ export default function Checkout({
       primerRenderPago.current = false;
       return;
     }
+    if (oferta) return; // antes de pagar no hay datos que guardar
     guardarContacto();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pago]);
@@ -516,7 +568,7 @@ export default function Checkout({
   // cambia el paso) y volver desde afuera vía bfcache (pageshow
   // persisted).
   useEffect(() => {
-    if (paso !== 3) return;
+    if (paso !== (oferta ? 0 : 3)) return;
     return () => {
       setCargandoMP(false);
       setErrorMP('');
@@ -601,6 +653,76 @@ export default function Checkout({
     }
   }
 
+  // ---- Oferta de 24 h: pagar primero ----
+  const precios = preciosOferta(payload.tr, vigente);
+  const [guardandoDatos, setGuardandoDatos] = useState(false);
+
+  async function pagarOferta() {
+    const medio = pago === 'cuotas' ? 'cuotas' : 'contado';
+    const recibeElegido = vigente ? null : recibe;
+    const monto = totalOferta(payload.tr, vigente, medio, recibeElegido);
+    campo('reciboPagado', recibeElegido);
+    setErrorMP('');
+    if (pago === 'transferencia') {
+      campo('montoTransferido', monto);
+      // Malvinas necesita el monto que se le mostró para reconocer la
+      // transferencia cuando entre; si falla, no frena el pago.
+      fetch('/api/contacto', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...fuente, pagoIniciado: 'transferencia', recibe: recibeElegido }),
+      }).catch(() => {});
+      irA(3);
+      return;
+    }
+    setCargandoMP(true);
+    try {
+      const res = await fetch('/api/preferencia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...fuente, tipo: medio, recibe: recibeElegido, montoMostrado: monto }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data?.vencida) setVigente(false);
+      if (!res.ok || !data?.init_point) throw new Error(data?.error ?? 'No pudimos iniciar el pago — probá de nuevo en un ratito');
+      window.location.href = data.init_point;
+    } catch (e: any) {
+      setErrorMP(e.message);
+      setCargandoMP(false);
+    }
+  }
+
+  async function yaTransferi() {
+    setEnviandoAviso(true);
+    await fetch('/api/comprobante', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...fuente, celular: celular.trim() }),
+    }).catch(() => {});
+    setEnviandoAviso(false);
+    irA(1);
+  }
+
+  async function confirmarDatos() {
+    setGuardandoDatos(true);
+    const ok = await guardarContacto();
+    setGuardandoDatos(false);
+    if (ok) irA(4);
+  }
+
+  // Ya pagó y le falta cargar la entrega: si cierra o se va, el navegador le
+  // pregunta antes. Si igual se va, el mismo link lo retoma.
+  const faltanDatos = !!oferta && (paso === 1 || paso === 2);
+  useEffect(() => {
+    if (!faltanDatos) return;
+    const frenar = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', frenar);
+    return () => window.removeEventListener('beforeunload', frenar);
+  }, [faltanDatos]);
+
   if (!listo) {
     return <div className="tarjeta" style={{ minHeight: 520, background: '#edf2f8' }} />;
   }
@@ -611,7 +733,27 @@ export default function Checkout({
   // fija acá, una sola vez, parejo para las 5.
   let contenido: React.ReactNode = null;
 
-  if (paso === 0) {
+  if (paso === 0 && oferta) {
+    contenido = (
+      <Oferta
+        nombre={payload.n}
+        resumen={textoResumen(payload.resumen)}
+        vigente={vigente}
+        venceTexto={textoMomento(oferta.vence, new Date(hoy))}
+        precios={precios}
+        pago={pago}
+        onElegirPago={(p) => campo('pago', p)}
+        recibe={recibe}
+        onElegirRecibe={(r) => dispatch({ type: 'elegirRecibe', valor: r })}
+        comprobanteRecibido={comprobanteRecibido}
+        onCargarDatos={comprobanteRecibido && payload.faltaEntrega ? () => irA(1) : undefined}
+        cargando={cargandoMP}
+        error={errorMP}
+        onPagar={pagarOferta}
+        whatsapp={whatsapp}
+      />
+    );
+  } else if (paso === 0) {
     contenido = (
       <Home
         nombre={payload.n}
@@ -628,7 +770,7 @@ export default function Checkout({
     contenido = (
       <Paso1Recibir
         cotizacion={payload.o}
-        hayEnvios={!!payload.envios}
+        hayEnvios={!!oferta || !!payload.envios}
         recibe={recibe}
         retiroModo={retiroModo}
         whatsapp={whatsapp}
@@ -637,7 +779,32 @@ export default function Checkout({
         onElegirRecibe={(r) => dispatch({ type: 'elegirRecibe', valor: r })}
         onElegirRetiroModo={(m) => dispatch({ type: 'elegirRetiroModo', valor: m })}
         leyendaEnvio={payload.envios?.leyenda ?? ''}
-        envioAdentro={payload.envioAdentro}
+        envioAdentro={!!oferta || payload.envioAdentro}
+        despuesDePagar={
+          oferta
+            ? {
+                encabezado: yaPago ? (
+                  <div className="mb-6 border-b border-slate-200 pb-5">
+                    <p className="flex items-center gap-2.5 text-[18px] font-bold text-tinta">
+                      {!pagoEnProceso && <IconCheck className="h-7 w-7 shrink-0" />}
+                      <span className="tabular-nums">
+                        {pagoEnProceso
+                          ? 'Mercado Pago está procesando tu pago'
+                          : montoPagado
+                            ? `Recibimos tu pago de ${formatoPeso(montoPagado)}`
+                            : 'Recibimos tu pago'}
+                      </span>
+                    </p>
+                    <p className="mt-1.5 text-[16px] text-[#475569]">
+                      Gracias, {payload.n}. Falta un paso: sin estos datos no podemos entregarte el pedido.
+                    </p>
+                  </div>
+                ) : null,
+                solo: reciboPagado,
+                textoEnvio: reciboPagado === 'envio' ? 'Envío ya pagado' : 'Envío gratis',
+              }
+            : undefined
+        }
         localidades={localidades}
         farmaciaRed={farmaciaRed}
         setFarmaciaRed={(v) => campo('farmaciaRed', v)}
@@ -664,12 +831,14 @@ export default function Checkout({
         setCp={(v) => campo('cp', v)}
         onUsarLocalidadGoogle={usarLocalidadGoogle}
         avisoPrecioActualizado={avisoPrecioActualizado}
-        onBlurGuardar={guardarContacto}
+        // Después de pagar se guarda recién con el paso completo: una carga a
+        // medias haría que Malvinas la dé por terminada.
+        onBlurGuardar={oferta ? () => {} : guardarContacto}
         onSiguiente={() => {
           guardarContacto();
           irA(2);
         }}
-        onVolver={volver}
+        onVolver={yaPago ? undefined : volver}
       />
     );
   }
@@ -705,7 +874,29 @@ export default function Checkout({
   }
   if (celular.trim()) resumenPaso4.push(`Te avisamos al ${celular.trim()}`);
 
-  if (paso === 2 && recibe) {
+  if (paso === 2 && oferta) {
+    contenido = (
+      <DatosContacto
+        cotizacion={payload.o}
+        recibe={recibe}
+        celular={celular}
+        setCelular={(v) => campo('celular', v)}
+        celularDeMalvinas={payload.paciente?.celular}
+        nacimiento={nacimiento}
+        setNacimiento={(v) => campo('nacimiento', v)}
+        referencias={referencias}
+        setReferencias={(v) => campo('referencias', v)}
+        onBlurGuardar={() => {
+          if (validarCelular(celular).ok) guardarContacto();
+        }}
+        whatsapp={whatsapp}
+        guardando={guardandoDatos}
+        errorContacto={errorContacto}
+        onConfirmar={confirmarDatos}
+        onVolver={volver}
+      />
+    );
+  } else if (paso === 2 && recibe) {
     const barraTexto =
       recibe === 'retiro'
         ? 'Tratamiento (retiro sin cargo)'
@@ -742,13 +933,36 @@ export default function Checkout({
     );
   }
 
+  if (paso === 4) {
+    contenido = (
+      <DatosListos
+        cotizacion={payload.o}
+        nombre={payload.n}
+        recibo={recibo.charAt(0).toUpperCase() + recibo.slice(1)}
+        celular={celular.trim()}
+        whatsapp={whatsapp}
+        pagoEnProceso={pagoEnProceso}
+        mensajeComprobante={
+          !yaPago && montoTransferido
+            ? mensajeComprobanteTransferencia({ nombre: payload.n, monto: montoTransferido, cotizacion: payload.o })
+            : null
+        }
+      />
+    );
+  }
+
   if (paso === 3) {
     contenido = (
       <Paso4Pagar
         cotizacion={payload.o}
         nombre={payload.n}
         pago={pago}
-        monto={pago === 'cuotas' ? t.cuotas : t.contado}
+        monto={oferta && montoTransferido ? montoTransferido : pago === 'cuotas' ? t.cuotas : t.contado}
+        oferta={
+          oferta
+            ? { vence: vigente ? textoMomento(oferta.vence, new Date(hoy)) : null, onYaTransferi: yaTransferi }
+            : undefined
+        }
         cuota={t.cuota}
         comprobanteRecibido={comprobanteRecibido}
         enviandoAviso={enviandoAviso}
