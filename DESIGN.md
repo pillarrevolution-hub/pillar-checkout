@@ -126,4 +126,6 @@ Envío después de las 24 h: $8.000, solo a domicilio (por eso ahí, y solo ahí
 
 Orden: Oferta y medio de pago → Mercado Pago o alias → entrega → celular → listo (o «mandanos el comprobante»). El vencimiento se dice con día y hora, sin cuenta regresiva. El precio lo decide el servidor: si venció con la pantalla abierta responde 409 y la pantalla muestra el precio actual, nunca se cobra un monto distinto del que se vio. La preferencia de Mercado Pago vence una hora después de la oferta. El oro sigue siendo exclusivo del descuento.
 
+**Que nadie pague y se vaya sin dejar los datos:** se piden también con el pago en proceso, una carga a medias no se guarda, el navegador avisa al cerrar y el mismo link retoma la carga. `faltaEntrega` es true mientras falte cualquier dato del paciente (forma, dirección o celular).
+
 **Contrato con Malvinas:** `checkout-data` manda `oferta` y `faltaEntrega` (también con la cotización ya paga); `contacto-externa` recibe `pagoIniciado: 'transferencia'` con `totalEsperado` al mostrar el alias, y los datos de entrega después del pago sin montos; `pagada-externa` recibe `oferta`, `recibe` y `entregaPendiente: true`. Capturas: `Docs/capturas-21dic-oferta/`.

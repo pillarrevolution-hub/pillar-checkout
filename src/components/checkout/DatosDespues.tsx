@@ -84,6 +84,7 @@ export function DatosListos({
   celular,
   whatsapp,
   mensajeComprobante,
+  pagoEnProceso = false,
 }: {
   cotizacion: number;
   nombre: string;
@@ -92,6 +93,7 @@ export function DatosListos({
   whatsapp: string | null;
   // Solo en transferencia: falta que mande el comprobante.
   mensajeComprobante: string | null;
+  pagoEnProceso?: boolean;
 }) {
   const falta = mensajeComprobante && whatsapp;
   return (
@@ -101,7 +103,11 @@ export function DatosListos({
         {falta ? `Último paso, ${nombre}: mandanos el comprobante` : `¡Listo, ${nombre}! Ya tenemos todo`}
       </h2>
       <p className="mt-2 text-[16px] leading-relaxed text-[#475569]">
-        {falta ? 'Cuando lo recibamos te confirmamos el pago por WhatsApp.' : 'Tu pedido entra en producción. Te avisamos por WhatsApp cuando esté listo.'}
+        {falta
+          ? 'Cuando lo recibamos te confirmamos el pago por WhatsApp.'
+          : pagoEnProceso
+            ? 'Cuando Mercado Pago confirme el pago, tu pedido entra en producción. Te avisamos por WhatsApp.'
+            : 'Tu pedido entra en producción. Te avisamos por WhatsApp cuando esté listo.'}
       </p>
       {falta && (
         <a href={linkWhatsApp(whatsapp, mensajeComprobante)} target="_blank" rel="noopener noreferrer" className="btn-siguiente mt-5">

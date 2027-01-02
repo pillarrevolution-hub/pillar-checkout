@@ -20,6 +20,7 @@ import { ofertaVigente, preciosOferta, textoMomento, totalOferta } from '@/lib/o
 import { mensajeComprobanteTransferencia } from '@/lib/mensajes';
 import Home from './checkout/Home';
 import Oferta from './checkout/Oferta';
+import { validarCelular } from '@/lib/celular';
 import { DatosContacto, DatosListos } from './checkout/DatosDespues';
 import Paso1Recibir from './checkout/Paso1Recibir';
 import Paso3Pago, { type Pago } from './checkout/Paso3Pago';
@@ -210,6 +211,7 @@ export default function Checkout({
   comprobanteRecibido = false,
   hoy,
   montoPagado = null,
+  pagoEnProceso = false,
 }: {
   payload: DatosCheckout;
   fuente: { c: string; t: string } | { p: string; t: string };
@@ -220,6 +222,8 @@ export default function Checkout({
   // sin haber cargado la entrega): solo falta pedirle los datos. 0 = pagó,
   // pero no sabemos cuánto mostrarle.
   montoPagado?: number | null;
+  // Volvió de Mercado Pago, pero el pago todavía no está aprobado.
+  pagoEnProceso?: boolean;
 }) {
   const oferta = payload.oferta ?? null;
   const yaPago = montoPagado !== null;
@@ -706,6 +710,19 @@ export default function Checkout({
     if (ok) irA(4);
   }
 
+  // Ya pagó y le falta cargar la entrega: si cierra o se va, el navegador le
+  // pregunta antes. Si igual se va, el mismo link lo retoma.
+  const faltanDatos = !!oferta && (paso === 1 || paso === 2);
+  useEffect(() => {
+    if (!faltanDatos) return;
+    const frenar = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', frenar);
+    return () => window.removeEventListener('beforeunload', frenar);
+  }, [faltanDatos]);
+
   if (!listo) {
     return <div className="tarjeta" style={{ minHeight: 520, background: '#edf2f8' }} />;
   }
@@ -769,13 +786,17 @@ export default function Checkout({
                 encabezado: yaPago ? (
                   <div className="mb-6 border-b border-slate-200 pb-5">
                     <p className="flex items-center gap-2.5 text-[18px] font-bold text-tinta">
-                      <IconCheck className="h-7 w-7 shrink-0" />
+                      {!pagoEnProceso && <IconCheck className="h-7 w-7 shrink-0" />}
                       <span className="tabular-nums">
-                        {montoPagado ? `Recibimos tu pago de ${formatoPeso(montoPagado)}` : 'Recibimos tu pago'}
+                        {pagoEnProceso
+                          ? 'Mercado Pago está procesando tu pago'
+                          : montoPagado
+                            ? `Recibimos tu pago de ${formatoPeso(montoPagado)}`
+                            : 'Recibimos tu pago'}
                       </span>
                     </p>
                     <p className="mt-1.5 text-[16px] text-[#475569]">
-                      Gracias, {payload.n}. Falta que nos digas cómo querés recibirlo.
+                      Gracias, {payload.n}. Falta un paso: sin estos datos no podemos entregarte el pedido.
                     </p>
                   </div>
                 ) : null,
@@ -810,7 +831,9 @@ export default function Checkout({
         setCp={(v) => campo('cp', v)}
         onUsarLocalidadGoogle={usarLocalidadGoogle}
         avisoPrecioActualizado={avisoPrecioActualizado}
-        onBlurGuardar={guardarContacto}
+        // Después de pagar se guarda recién con el paso completo: una carga a
+        // medias haría que Malvinas la dé por terminada.
+        onBlurGuardar={oferta ? () => {} : guardarContacto}
         onSiguiente={() => {
           guardarContacto();
           irA(2);
@@ -863,7 +886,9 @@ export default function Checkout({
         setNacimiento={(v) => campo('nacimiento', v)}
         referencias={referencias}
         setReferencias={(v) => campo('referencias', v)}
-        onBlurGuardar={guardarContacto}
+        onBlurGuardar={() => {
+          if (validarCelular(celular).ok) guardarContacto();
+        }}
         whatsapp={whatsapp}
         guardando={guardandoDatos}
         errorContacto={errorContacto}
@@ -916,6 +941,7 @@ export default function Checkout({
         recibo={recibo.charAt(0).toUpperCase() + recibo.slice(1)}
         celular={celular.trim()}
         whatsapp={whatsapp}
+        pagoEnProceso={pagoEnProceso}
         mensajeComprobante={
           !yaPago && montoTransferido
             ? mensajeComprobanteTransferencia({ nombre: payload.n, monto: montoTransferido, cotizacion: payload.o })

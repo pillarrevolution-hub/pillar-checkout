@@ -132,12 +132,13 @@ export default function Paso4Pagar({
 
             {oferta ? (
               <div className="pt-3">
+                <p className="mb-3 text-[16px] text-tinta">
+                  <b>Después de transferir, volvé a esta página</b> y tocá «Ya transferí»: falta que nos digas dónde
+                  entregarte el pedido.
+                </p>
                 <button className="btn-siguiente" disabled={enviandoAviso} onClick={oferta.onYaTransferi}>
                   {enviandoAviso ? 'Avisando…' : 'Ya transferí'}
                 </button>
-                <p className="mt-3 text-center text-[15px] text-[#475569]">
-                  Ahora te pedimos los datos para la entrega.
-                </p>
               </div>
             ) : (
             <>

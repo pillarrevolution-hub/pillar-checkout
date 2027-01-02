@@ -36,20 +36,24 @@ export default async function Gracias({
   };
 }) {
   const paymentId = searchParams.payment_id ?? searchParams.collection_id;
-  const { aprobado, cotizacionId, resumen, monto, recibe } = await confirmarPagoDeRetorno(paymentId);
+  const { aprobado, enProceso, cotizacionId, resumen, monto, recibe } = await confirmarPagoDeRetorno(paymentId);
 
   // Oferta de 24 h: pagó primero, así que acá mismo se le piden los datos de
-  // entrega. Solo si el link firmado es el de la cotización que se pagó.
-  if (aprobado && searchParams.t && cotizacionId && searchParams.o === cotizacionId) {
-    const datos = await obtenerDatos(cotizacionId, searchParams.t);
+  // entrega, también si Mercado Pago todavía lo está procesando: si se va sin
+  // cargarlos, no sabemos adónde mandarlo. Solo si el link firmado es el de
+  // la cotización que se pagó.
+  const o = searchParams.o;
+  if ((aprobado || enProceso) && searchParams.t && o && (!cotizacionId || o === cotizacionId)) {
+    const datos = await obtenerDatos(o, searchParams.t);
     if (datos?.oferta && datos.faltaEntrega !== false) {
       return (
         <Checkout
           payload={{ ...datos, oferta: { ...datos.oferta, recibe: recibe ?? datos.oferta.recibe } }}
-          fuente={{ c: cotizacionId, t: searchParams.t }}
+          fuente={{ c: o, t: searchParams.t }}
           whatsapp={whatsappNumero()}
           hoy={new Date().toISOString()}
           montoPagado={monto ?? 0}
+          pagoEnProceso={!aprobado}
         />
       );
     }

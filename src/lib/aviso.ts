@@ -192,6 +192,8 @@ export function resumenDesdePago(pago: PagoMP, cotizacionId: string): ResumenPag
 // para el estado — el estado sale de la API de MP.
 export async function confirmarPagoDeRetorno(paymentId: string | undefined): Promise<{
   aprobado: boolean;
+  // Mercado Pago todavía lo está procesando, o no pudimos consultarlo.
+  enProceso?: boolean;
   cotizacionId: string | null;
   resumen: ResumenPago | null;
   monto?: number;
@@ -199,7 +201,7 @@ export async function confirmarPagoDeRetorno(paymentId: string | undefined): Pro
 }> {
   if (!paymentId || !/^\d+$/.test(paymentId)) return { aprobado: false, cotizacionId: null, resumen: null };
   const pago = await obtenerPago(paymentId).catch(() => null);
-  if (!pago) return { aprobado: false, cotizacionId: null, resumen: null };
+  if (!pago) return { aprobado: false, enProceso: true, cotizacionId: null, resumen: null };
   const resultado = await avisarPagoAMalvinas(pago);
   console.log(`gracias: pago ${paymentId} status=${pago.status} aviso=${resultado}`);
   const cotizacionId = String(pago.external_reference ?? '').split('|')[0] || null;
@@ -207,6 +209,7 @@ export async function confirmarPagoDeRetorno(paymentId: string | undefined): Pro
   const r = pago.metadata?.recibe;
   return {
     aprobado: pago.status === 'approved',
+    enProceso: ['pending', 'in_process', 'authorized'].includes(pago.status),
     cotizacionId,
     resumen,
     monto: pago.transaction_amount,
